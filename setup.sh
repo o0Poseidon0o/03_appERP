@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # BO CAI DAT 1-CLICK TU DONG CHO MAY CHU UBUNTU / DEBIAN LINUX
-# - May chu CU (da co .env hoac backend/.env): Tu dong ke thua cau hinh, KHONG hoi lai!
-# - May chu MOI (Ubuntu trang): Tu cai Docker, PostgreSQL 15, Backend, Frontend & Agent.
+# - May chu MOI (Ubuntu trang): sudo bash setup.sh
+# - Cau hinh / doi Gmail SMTP sau khi cai: sudo bash setup.sh --email
+# - Cau hinh lai toan bo file .env: sudo bash setup.sh --reconfig
 # =============================================================================
 
 set -e
@@ -22,6 +23,81 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+
+MODE="${1:-normal}"
+
+upsert_env_key() {
+    local file="$1"
+    local key="$2"
+    local val="$3"
+    if grep -qE "^${key}=" "$file" 2>/dev/null; then
+        # Thay the an toan bang awk de tranh loi ky tu dac biet (&, /, \)
+        awk -v k="$key" -v v="$val" 'BEGIN{FS=OFS="="} $1==k{$0=k"="v} {print}' "$file" > "${file}.tmp" && mv "${file}.tmp" "$file"
+    else
+        echo "${key}=${val}" >> "$file"
+    fi
+}
+
+# -----------------------------------------------------------------------------
+# CHE DO NHANH: CAU HINH / CAP NHAT GMAIL SMTP KHONG CAN MO FILE .env
+# Cach dung: sudo bash setup.sh --email
+# -----------------------------------------------------------------------------
+if [ "$MODE" = "--email" ]; then
+    echo -e "${CYAN}=================================================================${NC}"
+    echo -e "${BOLD}      CAU HINH EMAIL / GMAIL SMTP GUI THONG BAO TU DONG          ${NC}"
+    echo -e "${CYAN}=================================================================${NC}"
+    echo ""
+    if [ ! -f ".env" ]; then
+        echo -e "${RED}[LOI] Chua co file .env! Hay chay 'sudo bash setup.sh' truoc.${NC}"
+        exit 1
+    fi
+
+    echo "  Luu y neu dung Gmail:"
+    echo "   - Can bat Xac minh 2 buoc tren tai khoan Google"
+    echo "   - Tao 'Mat khau ung dung' (App Password 16 ky tu) thay vi mat khau Gmail thuong."
+    echo "   - De trong 'Email gui di' va bam Enter neu muon TAT tinh nang gui mail."
+    echo ""
+
+    read -r -p "  1. May chu SMTP Host [Mac dinh: smtp.gmail.com]: " IN_MAIL_HOST
+    IN_MAIL_HOST="${IN_MAIL_HOST:-smtp.gmail.com}"
+
+    read -r -p "  2. Cong SMTP Port [Mac dinh: 587]: " IN_MAIL_PORT
+    IN_MAIL_PORT="${IN_MAIL_PORT:-587}"
+
+    read -r -p "  3. Email gui di (VD: it.congty@gmail.com) [Bo trong de TAT]: " IN_MAIL_USER
+    IN_MAIL_PASS=""
+    if [ -n "$IN_MAIL_USER" ]; then
+        read -r -s -p "  4. Mat khau ung dung (App Password 16 ky tu, khong hien khi go): " IN_MAIL_PASS
+        echo ""
+        # Bo khoang trang neu nguoi dung copy dang 'abcd efgh ijkl mnop'
+        IN_MAIL_PASS="${IN_MAIL_PASS// /}"
+    else
+        IN_MAIL_HOST=""
+    fi
+
+    upsert_env_key ".env" "MAIL_HOST" "$IN_MAIL_HOST"
+    upsert_env_key ".env" "MAIL_PORT" "$IN_MAIL_PORT"
+    upsert_env_key ".env" "MAIL_USER" "$IN_MAIL_USER"
+    upsert_env_key ".env" "MAIL_PASS" "$IN_MAIL_PASS"
+    chmod 600 .env
+
+    echo ""
+    echo -e "${YELLOW}>>> Dang ap dung cau hinh Email moi vao Backend...${NC}"
+    if docker compose version >/dev/null 2>&1; then
+        docker compose up -d backend
+    elif command -v docker-compose >/dev/null 2>&1; then
+        docker-compose up -d backend
+    else
+        docker restart erp_backend >/dev/null 2>&1 || true
+    fi
+
+    if [ -n "$IN_MAIL_USER" ]; then
+        echo -e "${GREEN}[OK] Da BAT gui Email bang tai khoan: ${IN_MAIL_USER} (${IN_MAIL_HOST}:${IN_MAIL_PORT})${NC}"
+    else
+        echo -e "${GREEN}[OK] Da TAT tinh nang gui Email tu dong.${NC}"
+    fi
+    exit 0
+fi
 
 echo -e "${CYAN}=================================================================${NC}"
 echo -e "${BOLD}   CAI DAT TU DONG HE THONG ERP & QUAN LY TAI SAN IT (1-CLICK)   ${NC}"
@@ -99,9 +175,16 @@ AUTO_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 # -----------------------------------------------------------------------------
 NEED_WIZARD="y"
 
-if [ -f ".env" ]; then
+if [ "$MODE" = "--reconfig" ]; then
+    if [ -f ".env" ]; then
+        BACKUP_NAME=".env.backup.$(date +%Y%m%d_%H%M%S)"
+        cp .env "$BACKUP_NAME"
+        echo -e "${YELLOW}[2/6] Che do cau hinh lai (--reconfig). Da sao luu .env cu -> ${BACKUP_NAME}${NC}"
+    fi
+    NEED_WIZARD="y"
+elif [ -f ".env" ]; then
     echo -e "${GREEN}[2/6] Phat hien file cau hinh .env co san -> Giu nguyen, KHONG can khai bao lai!${NC}"
-    echo "      (Neu muon cau hinh lai tu dau, hay xoa file .env roi chay lai setup.sh)"
+    echo "      (Neu muon cau hinh Gmail: sudo bash setup.sh --email | Cau hinh lai het: sudo bash setup.sh --reconfig)"
     NEED_WIZARD="n"
 elif [ -f "backend/.env" ]; then
     echo -e "${GREEN}[2/6] Phat hien may chu CU da co backend/.env -> Tu dong ke thua toan bo cau hinh!${NC}"
@@ -118,7 +201,6 @@ elif [ -f "backend/.env" ]; then
     [ -z "$OLD_AGENT_KEY" ] && OLD_AGENT_KEY="$(read_env_val backend/.env AGENT_API_KEY)"
     [ -z "$OLD_AGENT_KEY" ] && OLD_AGENT_KEY="@Towa2026!#Secure_Agent_998811_AbCdEf"
 
-    # Neu backend/.env dung localhost/127.0.0.1, doi sang IP LAN cua may chu de container Docker ket noi duoc Postgres ngoai
     if echo "$OLD_DB_URL" | grep -qE "@(localhost|127\.0\.0\.1):"; then
         OLD_DB_URL="$(echo "$OLD_DB_URL" | sed -E "s/@(localhost|127\.0\.0\.1):/@${AUTO_IP}:/g")"
     fi
@@ -219,6 +301,28 @@ if [ "$NEED_WIZARD" = "y" ]; then
     read -r -p "  6. Mat khau Admin khoi tao lan dau [Mac dinh: Admin@123]: " IN_ADMIN_PASS
     ADMIN_PASSWORD="${IN_ADMIN_PASS:-Admin@123}"
 
+    echo ""
+    MAIL_HOST=""
+    MAIL_PORT="587"
+    MAIL_USER=""
+    MAIL_PASS=""
+    read -r -p "  7. Ban co muon cau hinh Gmail/SMTP gui thong bao ngay bay gio khong? [y/N]: " SETUP_MAIL
+    if [[ "$SETUP_MAIL" =~ ^[Yy]$ ]]; then
+        echo "     (Luu y: Neu dung Gmail, hay nhap 'Mat khau ung dung' 16 ky tu cua Google)"
+        read -r -p "     - SMTP Host [Mac dinh: smtp.gmail.com]: " IN_MAIL_HOST
+        MAIL_HOST="${IN_MAIL_HOST:-smtp.gmail.com}"
+        read -r -p "     - SMTP Port [Mac dinh: 587]: " IN_MAIL_PORT
+        MAIL_PORT="${IN_MAIL_PORT:-587}"
+        read -r -p "     - Email gui di (VD: it.congty@gmail.com): " MAIL_USER
+        if [ -n "$MAIL_USER" ]; then
+            read -r -s -p "     - Mat khau ung dung (App Password, khong hien khi go): " MAIL_PASS
+            echo ""
+            MAIL_PASS="${MAIL_PASS// /}"
+        fi
+    else
+        echo "     -> Bo qua cau hinh Email (co the bat bat cu luc nao bang: sudo bash setup.sh --email)"
+    fi
+
     JWT_SECRET="$(gen_secret)"
     AGENT_SECRET_KEY="Key_$(gen_secret | cut -c1-28)"
 
@@ -249,10 +353,10 @@ AGENT_SECRET_KEY=${AGENT_SECRET_KEY}
 ADMIN_EMAIL=${ADMIN_EMAIL}
 ADMIN_PASSWORD=${ADMIN_PASSWORD}
 
-MAIL_HOST=
-MAIL_PORT=587
-MAIL_USER=
-MAIL_PASS=
+MAIL_HOST=${MAIL_HOST}
+MAIL_PORT=${MAIL_PORT}
+MAIL_USER=${MAIL_USER}
+MAIL_PASS=${MAIL_PASS}
 EOF
     chmod 600 .env
     echo -e "  ${GREEN}-> Da tao file .env thanh cong!${NC}"
@@ -317,6 +421,11 @@ fi
 echo ""
 echo -e "  - Dia chi truy cap Web : ${BOLD}http://${SERVER_IP}:${WEB_PORT:-90}${NC}"
 echo -e "  - Che do Database      : ${BOLD}${DB_MODE:-docker}${NC}"
+if [ -n "${MAIL_USER:-}" ]; then
+    echo -e "  - Email gui thong bao  : ${BOLD}${MAIL_USER} (${MAIL_HOST})${NC}"
+else
+    echo -e "  - Email gui thong bao  : Chua bat (chay 'sudo bash setup.sh --email' de bat sau)"
+fi
 if [ "$NEED_WIZARD" = "y" ]; then
     echo -e "  - Tai khoan Admin      : ${BOLD}${ADMIN_EMAIL:-admin@erp.local}${NC}"
     echo -e "  - Mat khau mac dinh    : ${BOLD}${ADMIN_PASSWORD:-Admin@123}${NC}"
@@ -329,6 +438,7 @@ echo "     (He thong da TU DONG nhung san IP ${SERVER_IP} va ma bao mat!)"
 echo ""
 echo -e "${CYAN}LENH HUU ICH:${NC}"
 echo "  - Cap nhat code : git pull && sudo bash deploy_ubuntu.sh"
+echo "  - Cau hinh Mail : sudo bash setup.sh --email"
 echo "  - Sao luu DB    : sudo bash backup_db.sh"
 echo "  - Khoi phuc DB  : sudo bash restore_db.sh backups/<ten_file>.sql"
 echo ""

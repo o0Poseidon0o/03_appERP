@@ -187,11 +187,41 @@ export const updateUserPermissions = async (req: Request, res: Response, next: N
   export const deleteUser = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-  
-      if (id === "ADMIN-01") {
-        return next(new AppError("Không thể xóa tài khoản Quản trị viên hệ thống!", 403));
+
+      if (req.user?.id === id) {
+        return next(
+          new AppError(
+            "Bạn không thể tự xóa chính tài khoản đang đăng nhập! Hãy đăng nhập bằng tài khoản Admin mới để xóa tài khoản mặc định.",
+            400
+          )
+        );
       }
-  
+
+      const targetUser = await prisma.user.findUnique({ where: { id } });
+      if (!targetUser) {
+        return next(new AppError("Không tìm thấy nhân sự cần xóa.", 404));
+      }
+
+      // Cho phép xóa tài khoản mặc định ADMIN-01 (hoặc Admin khác) NẾU đã có ít nhất 1 tài khoản Super Administrator khác đang hoạt động
+      if (id === "ADMIN-01" || targetUser.roleId === "ROLE-ADMIN") {
+        const otherActiveAdmins = await prisma.user.count({
+          where: {
+            roleId: "ROLE-ADMIN",
+            isActive: true,
+            id: { not: id },
+          },
+        });
+
+        if (otherActiveAdmins === 0) {
+          return next(
+            new AppError(
+              "Không thể xóa tài khoản Quản trị viên (Admin) cuối cùng! Hãy tạo ít nhất 1 tài khoản Super Administrator khác đang hoạt động trước khi xóa.",
+              403
+            )
+          );
+        }
+      }
+
       await prisma.user.delete({ where: { id } });
       
       res.status(200).json({
