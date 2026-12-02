@@ -1,64 +1,77 @@
 version: "3.8"
 
 services:
-  # 1. DATABASE (Tự tạo Postgres trong Docker)
+  # 1. DATABASE (Tự động chạy PostgreSQL 15 trong Docker - KHÔNG mở cổng 5432 ra ngoài nên không đụng Postgres có sẵn!)
   db:
     image: postgres:15-alpine
-    container_name: towa_db
+    container_name: erp_db
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: mysecretpassword # Mật khẩu DB (Dùng riêng cho Docker)
-      POSTGRES_DB: towaERP
+      POSTGRES_USER: ${POSTGRES_USER:-erp_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ErpStrongPass2026}
+      POSTGRES_DB: ${POSTGRES_DB:-erp_itam}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-erp_admin} -d ${POSTGRES_DB:-erp_itam}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     networks:
-      - towa-network
+      - erp-network
 
-  # 2. BACKEND (NodeJS)
+  # 2. BACKEND (NodeJS + Express + Prisma + Socket.io)
   backend:
     build: ./backend
-    container_name: towa_backend
+    container_name: erp_backend
     restart: always
     ports:
-      - "3000:3000"
-
-    # Load toàn bộ biến từ file .env của bạn (JWT, MAIL...)
-    env_file:
-      - ./backend/.env
-
-
-    # GHI ĐÈ các biến môi trường cần thiết cho Docker
+      - "${API_PORT:-3000}:3000"
     environment:
-      # Quan trọng: Trỏ host về 'db' thay vì '192.168.20.17' để 2 container nhìn thấy nhau
-      DATABASE_URL: "postgresql://myadmin:P@ssw0rd@192.168.20.17:5432/towaERP?schema=public"
-
-      # Frontend chạy port 90, nên link trong email phải là port 90
-      # Thay IP_CUA_SERVER_LINUX bằng IP thật (VD: 192.168.1.100)
-      # FRONTEND_URL: "http://192.168.20.17:90"
-      FRONTEND_URL: "http://thongbao.towa.com.vn:90"
-
+      PORT: "3000"
+      NODE_ENV: ${NODE_ENV:-production}
+      COMPANY_NAME: ${COMPANY_NAME:-TOWA}
+      APP_TITLE: ${APP_TITLE:-TOWA ERP}
+      QR_LABEL_HEADER: ${QR_LABEL_HEADER:-TOWA IT ASSET}
+      COMPANY_SUBTITLE: ${COMPANY_SUBTITLE:-Hệ thống Quản trị Doanh nghiệp & Tài sản IT}
+      SERVER_IP: ${SERVER_IP:-auto}
+      WEB_PORT: ${WEB_PORT:-90}
+      API_PORT: ${API_PORT:-3000}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:90}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://erp_admin:ErpStrongPass2026@db:5432/erp_itam?schema=public}
+      JWT_SECRET: ${JWT_SECRET:-default_dev_jwt_secret_please_change}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      AGENT_SECRET_KEY: ${AGENT_SECRET_KEY:-@Towa2026!#Secure_Agent_998811_AbCdEf}
+      AGENT_API_KEY: ${AGENT_SECRET_KEY:-@Towa2026!#Secure_Agent_998811_AbCdEf}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@erp.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASS: ${MAIL_PASS:-}
     volumes:
       - ./backend/uploads:/app/uploads
+      - ./fontend/public/agent:/app/agent_templates:ro
     depends_on:
       - db
     networks:
-      - towa-network
+      - erp-network
 
-  # 3. FRONTEND (React + Nginx)
+  # 3. FRONTEND (React + Nginx Reverse Proxy)
   frontend:
-    build: ./fontend # <--- Đã sửa đúng tên thư mục của bạn
-    container_name: towa_fontend
+    build: ./fontend
+    container_name: erp_frontend
     restart: always
     ports:
-      - "90:90" # <--- Sửa lại: Ngoài 90 -> Trong 80 (Nginx mặc định port 80)
+      - "${WEB_PORT:-90}:90"
     depends_on:
       - backend
     networks:
-      - towa-network
+      - erp-network
+
 volumes:
   postgres_data:
 
 networks:
-  towa-network:
+  erp-network:
     driver: bridge

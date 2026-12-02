@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '../contexts/ThemeContext';
+import { useBranding } from '../hooks/useBranding';
 import { Typography } from 'antd';
 import { ReconciliationOutlined } from '@ant-design/icons';
 
@@ -15,6 +16,8 @@ interface AuthLayoutProps {
 
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) => {
   const { isDarkMode } = useTheme();
+  const branding = useBranding();
+  const shortMark = (branding.companyName || 'E').trim().charAt(0).toUpperCase();
 
   // --- PHẦN CHỈNH SỬA MÀU SẮC CHO ĐỠ CHÓI ---
   
@@ -46,15 +49,15 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
         <div className="relative z-10 p-16 text-white max-w-2xl flex flex-col h-full justify-center">
           <div className="mb-8">
             <div className="w-14 h-14 bg-white/10 backdrop-blur-md rounded flex items-center justify-center border border-white/20">
-               <span className="text-2xl font-bold text-white">T</span>
+               <span className="text-2xl font-bold text-white">{shortMark}</span>
             </div>
           </div>
           <h1 className="text-4xl xl:text-5xl font-bold mb-6 leading-tight tracking-tight">
-            Tiên phong trong lĩnh vực <br/> 
-            <span className="text-blue-200">sản xuất chính xác</span>
+            {branding.appTitle} <br/> 
+            <span className="text-blue-200">Quản trị Thông minh</span>
           </h1>
           <p className="text-lg text-slate-200/90 leading-relaxed mb-12 max-w-lg">
-            Cam kết mang đến những sản phẩm công nghiệp với tiêu chuẩn chất lượng cao nhất, được vận hành trên dây chuyền hiện đại.
+            {branding.companySubtitle}
           </p>
           <div className="mt-auto bg-slate-800/40 backdrop-blur-md p-6 rounded-xl border border-white/10 cursor-default">
             <div className="flex gap-4 items-start">
@@ -65,8 +68,8 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
                     </p>
                     <div className="mt-4 flex items-center gap-3 border-t border-white/10 pt-3">
                         <div className="flex flex-col">
-                            <span className="text-sm font-semibold text-white">Towa Vietnam</span>
-                            <span className="text-xs text-blue-200">Manufacturing Division</span>
+                            <span className="text-sm font-semibold text-white">{branding.companyName}</span>
+                            <span className="text-xs text-blue-200">Enterprise Portal</span>
                         </div>
                     </div>
                 </div>
@@ -99,8 +102,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
            </div>
 
            <div className={`mt-8 text-center text-xs ${textColor} opacity-70`}>
-             © 2025 Towa Vietnam. Internal Portal.
-             <br />Copyright Lê Minh Nhân 2025
+             © {new Date().getFullYear()} {branding.companyName}. Internal Portal.
            </div>
         </div>
       </div>

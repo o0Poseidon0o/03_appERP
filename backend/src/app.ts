@@ -34,6 +34,7 @@ import softwareInventoryRoutes from "./routes/itam/softwareInventoryRoutes";
 import maintenanceRoutes from './routes/itam/maintenance.routes';
 import router from './routes/ticket.routes';
 import networkRoutes from './routes/itam/networkRoutes';
+import agentFileRoutes from './routes/itam/agentFile.routes';
 
 
 const app = express();
@@ -67,8 +68,31 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 // --- 3. ROUTES ---
 app.get('/', (req: Request, res: Response) => {
-  res.send('🚀 TowaERP Backend is running!');
+  const company = process.env.COMPANY_NAME || 'TOWA';
+  res.send(`🚀 ${company} ERP Backend is running!`);
 });
+
+// Public Branding & System Config (giúp đổi Tên công ty / Tiêu đề qua .env mà không cần sửa code)
+app.get('/api/system/branding', (req: Request, res: Response) => {
+  const companyName = (process.env.COMPANY_NAME || 'TOWA').trim();
+  const appTitle = (process.env.APP_TITLE || `${companyName} ERP`).trim();
+  const qrLabelHeader = (process.env.QR_LABEL_HEADER || `${companyName} IT ASSET`).trim();
+  const companySubtitle = (process.env.COMPANY_SUBTITLE || 'Hệ thống Quản trị Doanh nghiệp & Tài sản IT').trim();
+  res.json({
+    status: 'success',
+    data: {
+      companyName,
+      appTitle,
+      qrLabelHeader,
+      companySubtitle,
+      webPort: process.env.WEB_PORT || '90',
+      apiPort: process.env.API_PORT || process.env.PORT || '3000',
+    },
+  });
+});
+
+// Dynamic Agent Files (Tự động nhúng IP & Secret Key của máy chủ mới vào bộ cài Agent)
+app.use('/api/agent-files', agentFileRoutes);
 
 // System Routes
 app.use('/api/auth', authRoutes);

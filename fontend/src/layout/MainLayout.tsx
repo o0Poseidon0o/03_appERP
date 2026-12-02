@@ -26,6 +26,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSocket } from '../contexts/SocketContext'; // [UPDATE] Import Socket Context
 import { useHasPermission } from '../hooks/useHasPermission';
+import { useBranding } from '../hooks/useBranding';
 import axiosClient from '../api/axiosClient';
 import useMediaQuery from '../hooks/useMediaQuery';
 
@@ -42,13 +43,16 @@ interface SideMenuProps {
     onMenuClick: MenuProps['onClick'];
 }
 
-const SideMenu: React.FC<SideMenuProps> = ({ collapsed, isMobile, locationPath, openKeys, onOpenChange, menuItems, onMenuClick }) => (
+const SideMenu: React.FC<SideMenuProps> = ({ collapsed, isMobile, locationPath, openKeys, onOpenChange, menuItems, onMenuClick }) => {
+    const branding = useBranding();
+    const shortMark = (branding.companyName || 'E').trim().charAt(0).toUpperCase();
+    return (
     <>
-      <div className="h-16 flex items-center justify-center border-b border-gray-700/50 bg-[#001529] shadow-md relative overflow-hidden">
-          <div className={`text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent transition-all duration-300 ${collapsed && !isMobile ? 'opacity-0 scale-50' : 'opacity-100 scale-100'}`}>
-              TOWA ERP
+      <div className="h-16 flex items-center justify-center border-b border-gray-700/50 bg-[#001529] shadow-md relative overflow-hidden px-2">
+          <div className={`text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent transition-all duration-300 truncate ${collapsed && !isMobile ? 'opacity-0 scale-50' : 'opacity-100 scale-100'}`}>
+              {branding.appTitle}
           </div>
-          {collapsed && !isMobile && <div className="text-white font-bold text-xl absolute transition-all duration-500">T</div>}
+          {collapsed && !isMobile && <div className="text-white font-bold text-xl absolute transition-all duration-500">{shortMark}</div>}
       </div>
       <Menu 
           theme="dark" 
@@ -61,7 +65,8 @@ const SideMenu: React.FC<SideMenuProps> = ({ collapsed, isMobile, locationPath, 
           className="bg-transparent mt-2 border-r-0 font-medium" 
       />
     </>
-);
+    );
+};
 
 // --- APP LAUNCHER OVERLAY COMPONENT ---
 interface AppLauncherProps {
@@ -151,6 +156,7 @@ const MainLayout: React.FC = () => {
 
   const { user, logout } = useAuth();
   const { isDarkMode, toggleTheme } = useTheme();
+  const branding = useBranding();
   const { socket, isConnected } = useSocket(); // [UPDATE] Khởi tạo Socket
   const { hasPermission } = useHasPermission(); 
   const navigate = useNavigate();
@@ -436,7 +442,7 @@ const MainLayout: React.FC = () => {
                         <span className={`text-sm md:text-base font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
                             HỆ THỐNG QUẢN TRỊ
                         </span>
-                        <span className="text-[10px] md:text-xs text-gray-500 font-medium">Towa Vietnam ERP v1.0</span>
+                        <span className="text-[10px] md:text-xs text-gray-500 font-medium">{branding.appTitle}</span>
                     </div>
                 )}
             </div>

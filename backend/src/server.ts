@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import http from 'http'; // [1] Import module http
 import app from './app';
 import { initSocket } from './socket'; // [2] Import file socket
+import { runAutoSeedIfNeeded } from './utils/autoSeed';
 
 dotenv.config();
 
@@ -17,6 +18,8 @@ initSocket(httpServer);
 const server = httpServer.listen(PORT, () => {
   console.log(`✅ Server đang chạy tại port ${PORT}`);
   console.log(`🚀 Socket.io đã sẵn sàng!`);
+  // Tự động khởi tạo Admin & danh mục gốc nếu Database đang trống (máy chủ cài mới)
+  runAutoSeedIfNeeded();
 });
 
 // Xử lý lỗi Unhandled Rejection (Giữ nguyên)

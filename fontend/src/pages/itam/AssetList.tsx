@@ -21,6 +21,7 @@ import AssetMaintenanceDrawer from './AssetMaintenanceDrawer';
 import QRScannerModal from '../warehouse/QRScannerModal';
 import type { IAsset } from '../../types/itam.types';
 import { useHasPermission } from '../../hooks/useHasPermission';
+import { useBranding } from '../../hooks/useBranding';
 import useMediaQuery from '../../hooks/useMediaQuery';
 
 interface AssetSpecs {
@@ -145,6 +146,7 @@ const AssetList = () => {
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [scannedAsset, setScannedAsset] = useState<IAsset | null>(null);
   const [agentInstallerModalOpen, setAgentInstallerModalOpen] = useState(false);
+  const branding = useBranding();
   const qrPrintAreaRef = useRef<HTMLDivElement>(null);
 
   const getAssetQrValue = (asset: IAsset) => {
@@ -1581,7 +1583,7 @@ const AssetList = () => {
                 </div>
                 <div className="qr-info flex-1 min-w-0">
                   <div className="qr-company text-[10px] font-bold text-blue-700 uppercase">
-                    TOWA IT ASSET
+                    {branding.qrLabelHeader}
                   </div>
                   <div className="qr-hostname text-sm font-extrabold font-mono text-slate-900 truncate">
                     {asset.name}
@@ -1652,14 +1654,21 @@ const AssetList = () => {
                 href="/agent/cai_dat_tu_dong_windows.bat"
                 download="cai_dat_tu_dong_windows.bat"
               >
-                1. Tải cai_dat_tu_dong_windows.bat
+                1. Bộ cài Win 10/11 (PowerShell)
+              </Button>
+              <Button
+                icon={<DownloadOutlined />}
+                href="/agent/cai_dat_win7_win8.bat"
+                download="cai_dat_win7_win8.bat"
+              >
+                2. Bộ cài Win 7/8 (VBScript)
               </Button>
               <Button
                 icon={<DownloadOutlined />}
                 href="/agent/powershell_phancung.ps1"
                 download="powershell_phancung.ps1"
               >
-                2. Tải powershell_phancung.ps1
+                Script lẻ (.ps1)
               </Button>
             </div>
 

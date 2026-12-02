@@ -32,5 +32,5 @@ RUN npx prisma generate
 # 7. Mở port
 EXPOSE 3000
 
-# 8. Tự động đồng bộ bảng Prisma mới (SoftwarePolicy, LicenseKey...) và chạy server
-CMD ["sh", "-c", "npx prisma db push --accept-data-loss && npm run dev"]
+# 8. Tự động chờ PostgreSQL sẵn sàng (tránh lỗi lần đầu bật trên server mới), đồng bộ bảng Prisma và chạy server
+CMD ["sh", "-c", "i=0; until npx prisma db push --accept-data-loss; do i=$((i+1)); if [ $i -ge 20 ]; then echo '❌ Không thể kết nối PostgreSQL sau 20 lần thử!'; exit 1; fi; echo \"⏳ Đang chờ PostgreSQL sẵn sàng ($i/20)...\"; sleep 3; done && npm run dev"]
