@@ -32,15 +32,17 @@ async function main() {
     }
   })
 
-  // 3. Tạo User Admin đầu tiên
-  const hashedPassword = await bcrypt.hash('123456', 10)
+  // 3. Tạo User Admin đầu tiên (đọc từ biến môi trường, không cứng email cá nhân)
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@erp.local').trim().toLowerCase()
+  const adminPass = (process.env.ADMIN_PASSWORD || 'Admin@123').trim()
+  const hashedPassword = await bcrypt.hash(adminPass, 10)
 
   const adminUser = await prisma.user.upsert({
     where: { id: 'ADMIN-01' },
     update: {},
     create: {
       id: 'ADMIN-01',
-      email: 'lenhan16587@gmail.com',
+      email: adminEmail,
       password: hashedPassword,
       fullName: 'Quản Trị Hệ Thống',
       departmentId: dept.id,
@@ -48,7 +50,7 @@ async function main() {
     }
   })
 
-  console.log(`✅ Đã tạo user: ${adminUser.email} / pass: P@ssw0rd`)
+  console.log(`✅ Đã tạo user: ${adminUser.email} / pass: ${adminPass}`)
 
   // ==========================================================
   // PHẦN 2: TẠO PERMISSION & GÁN QUYỀN (Đưa vào trong hàm main)

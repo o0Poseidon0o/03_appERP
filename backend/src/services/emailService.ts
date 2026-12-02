@@ -1,30 +1,42 @@
 import nodemailer from 'nodemailer';
+import { AppError } from '../utils/AppError';
 
-// 1. Cấu hình Transporter dùng chung
+const APP_TITLE = process.env.APP_TITLE || `${process.env.COMPANY_NAME || 'TOWA'} ERP`;
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:90';
+
+const isMailConfigured = () =>
+  Boolean((process.env.MAIL_USER || '').trim() && (process.env.MAIL_PASS || '').trim());
+
+// 1. Cấu hình Transporter dùng chung (chỉ gửi khi .env đã khai báo MAIL_USER & MAIL_PASS)
 const transporter = nodemailer.createTransport({
   host: process.env.MAIL_HOST || 'smtp.gmail.com',
   port: Number(process.env.MAIL_PORT) || 587,
-  secure: false, 
+  secure: Number(process.env.MAIL_PORT) === 465,
   auth: {
     user: process.env.MAIL_USER,
     pass: process.env.MAIL_PASS,
   },
   tls: {
-    rejectUnauthorized: false 
-  }
+    rejectUnauthorized: false,
+  },
 });
-
-// Lấy URL Frontend từ .env
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://thongbao.towa.com.vn:90';
 
 /**
  * Hàm gửi mật khẩu tạm thời cho chức năng Quên mật khẩu
  */
 export const sendTempPasswordEmail = async (to: string, tempPass: string) => {
+  if (!isMailConfigured()) {
+    console.warn(`>>> [Email Skip] Chưa cấu hình MAIL_USER/MAIL_PASS trong .env (không thể gửi mail khôi phục cho ${to})`);
+    throw new AppError(
+      'Hệ thống chưa cấu hình Email SMTP (MAIL_USER / MAIL_PASS trong file .env). Vui lòng liên hệ IT Admin để đặt lại mật khẩu.',
+      400
+    );
+  }
+
   const mailOptions = {
-    from: `"Towa ERP Security" <${process.env.MAIL_USER}>`,
+    from: `"${APP_TITLE} Security" <${process.env.MAIL_USER}>`,
     to: to,
-    subject: 'Cấp lại mật khẩu hệ thống Towa ERP',
+    subject: `Cấp lại mật khẩu hệ thống ${APP_TITLE}`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
         <div style="background-color: #dc2626; padding: 20px; text-align: center;">
@@ -72,6 +84,10 @@ export const sendNewPostNotification = async (
   authorName: string
 ) => {
   if (!recipients || recipients.length === 0) return;
+  if (!isMailConfigured()) {
+    console.log('>>> [Email Skip] Bỏ qua gửi thông báo bài viết vì chưa cấu hình MAIL_USER/MAIL_PASS trong .env');
+    return;
+  }
 
   const chunkSize = 25; 
 
@@ -79,9 +95,9 @@ export const sendNewPostNotification = async (
     const chunk = recipients.slice(i, i + chunkSize);
 
     const mailOptions = {
-      from: `"Towa_ERP_System" <${process.env.MAIL_USER}>`,
+      from: `"${APP_TITLE}" <${process.env.MAIL_USER}>`,
       bcc: chunk, 
-      subject: `[ERP News] ${postTitle}`,
+      subject: `[${APP_TITLE}] ${postTitle}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
           <div style="background-color: #2563eb; padding: 20px; text-align: center;">
@@ -98,7 +114,7 @@ export const sendNewPostNotification = async (
             </div>
           </div>
           <div style="background-color: #f1f5f9; padding: 15px; text-align: center; font-size: 12px; color: #64748b;">
-             Hệ thống Towa ERP: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a>
+             Hệ thống ${APP_TITLE}: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a>
           </div>
         </div>
       `,
@@ -122,10 +138,15 @@ export const sendApprovalNotificationEmail = async (
   creatorName: string,
   type: 'IMPORT' | 'EXPORT'
 ) => {
+  if (!isMailConfigured()) {
+    console.log('>>> [Email Skip] Bỏ qua gửi mail phê duyệt vì chưa cấu hình MAIL_USER/MAIL_PASS trong .env');
+    return;
+  }
+
   const typeText = type === 'IMPORT' ? 'NHẬP KHO' : 'XUẤT KHO';
   
   const mailOptions = {
-    from: `"Towa ERP WMS" <${process.env.MAIL_USER}>`,
+    from: `"${APP_TITLE} WMS" <${process.env.MAIL_USER}>`,
     to: to,
     subject: `[WMS Approval] Yêu cầu phê duyệt phiếu ${typeText}`,
     html: `
@@ -146,7 +167,7 @@ export const sendApprovalNotificationEmail = async (
           <p style="font-size: 13px; color: #64748b;">Vui lòng kiểm tra kỹ chi tiết vật tư và vị trí kho trước khi xác nhận.</p>
         </div>
         <div style="background-color: #f1f5f9; padding: 15px; text-align: center; font-size: 12px; color: #64748b;">
-          Hệ thống Towa ERP: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a>
+          Hệ thống ${APP_TITLE}: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a>
         </div>
       </div>
     `,
