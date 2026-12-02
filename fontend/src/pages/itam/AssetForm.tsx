@@ -12,7 +12,7 @@ interface AssetFormProps {
 }
 
 const AssetForm: React.FC<AssetFormProps> = ({ open, onCancel, onSuccess, initialValues }) => {
-  const { tr } = useLanguage();
+  const { tr, tAssetType } = useLanguage();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   
@@ -147,7 +147,7 @@ const AssetForm: React.FC<AssetFormProps> = ({ open, onCancel, onSuccess, initia
           <Col xs={24} sm={12} md={8}>
             <Form.Item name="typeId" label={tr('Loại thiết bị', 'Asset Type', '機器種別')} rules={[{ required: true, message: tr('Bắt buộc chọn', 'Required', '必須選択です') }]}>
               <Select placeholder={tr('Chọn loại...', 'Select type...', '種別を選択...')}>
-                {types.map(t => <Select.Option key={t.id} value={t.id}>{t.name}</Select.Option>)}
+                {types.map(t => <Select.Option key={t.id} value={t.id}>{tAssetType(t.name, t.code)}</Select.Option>)}
               </Select>
             </Form.Item>
           </Col>

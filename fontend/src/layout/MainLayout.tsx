@@ -160,7 +160,7 @@ const MainLayout: React.FC = () => {
 
   const { user, logout } = useAuth();
   const { isDarkMode } = useTheme();
-  const { t, dateLocale } = useLanguage();
+  const { t, tDb, tMenu, tRole, dateLocale } = useLanguage();
   const branding = useBranding();
   const { socket, isConnected } = useSocket(); // [UPDATE] Khởi tạo Socket
   const { hasPermission } = useHasPermission(); 
@@ -242,15 +242,15 @@ const MainLayout: React.FC = () => {
 
             // 2. Hiển thị Popup góc phải màn hình
             notification.warning({
-                message: <span className="font-bold text-orange-600">{data.message || t('common.hardwareChange')}</span>,
+                message: <span className="font-bold text-orange-600">{data.message ? tDb(data.message) : t('common.hardwareChange')}</span>,
                 description: (
                     <div className="text-xs text-gray-600 mt-1">
                         {Array.isArray(data.details) ? (
                             <ul className="list-disc pl-4 m-0 space-y-1">
-                                {data.details.map((detail: string, i: number) => <li key={i}>{detail}</li>)}
+                                {data.details.map((detail: string, i: number) => <li key={i}>{tDb(detail)}</li>)}
                             </ul>
                         ) : (
-                            <span>{data.details}</span>
+                            <span>{tDb(data.details)}</span>
                         )}
                     </div>
                 ),
@@ -268,7 +268,7 @@ const MainLayout: React.FC = () => {
             socket.off("hardware_alert", handleHardwareAlert);
         };
     }
-  }, [socket, isConnected, fetchNoti]);
+  }, [socket, isConnected, fetchNoti, t, tDb]);
 
   const handleReadNoti = async (open: boolean) => {
       if (open && unreadCount > 0) {
@@ -292,7 +292,7 @@ const MainLayout: React.FC = () => {
         key: 'grp-posts', icon: <ReadOutlined />, label: t('nav.news'),
         children: [
             { key: '/posts', label: t('nav.allNews') }, 
-            ...dynamicMenus.map(m => ({ key: `/posts?menuId=${m.id}`, label: m.title, icon: <FileTextOutlined /> }))
+            ...dynamicMenus.map(m => ({ key: `/posts?menuId=${m.id}`, label: tMenu(m.title), icon: <FileTextOutlined /> }))
         ]
     });
     
@@ -330,7 +330,7 @@ const MainLayout: React.FC = () => {
     }
 
     return items;
-  }, [user, dynamicMenus, hasPermission, t]);
+  }, [user, dynamicMenus, hasPermission, t, tMenu]);
 
   const handleMenuClick: MenuProps['onClick'] = (e) => {
       navigate(e.key);
@@ -347,11 +347,11 @@ const MainLayout: React.FC = () => {
                   onClick={() => navigate(item.link || '/posts')}
               >
                   <List.Item.Meta 
-                      avatar={<Avatar style={{ backgroundColor: item.title.includes('Cảnh báo') ? '#faad14' : '#1890ff' }} icon={item.title.includes('Cảnh báo') ? <ExclamationCircleOutlined /> : <BellOutlined />} size="small" />}
-                      title={<span className="text-sm font-semibold text-slate-700">{item.title}</span>}
+                      avatar={<Avatar style={{ backgroundColor: (item.title?.includes('Cảnh báo') || item.title?.includes('⚠️') || item.title?.includes('🚨')) ? '#faad14' : '#1890ff' }} icon={(item.title?.includes('Cảnh báo') || item.title?.includes('⚠️') || item.title?.includes('🚨')) ? <ExclamationCircleOutlined /> : <BellOutlined />} size="small" />}
+                      title={<span className="text-sm font-semibold text-slate-700">{tDb(item.title)}</span>}
                       description={
                         <div>
-                            <div className="text-xs text-slate-500 line-clamp-2">{item.message}</div>
+                            <div className="text-xs text-slate-500 line-clamp-2">{tDb(item.message)}</div>
                             <div className="text-[10px] text-slate-400 mt-1">{new Date(item.createdAt).toLocaleString(dateLocale)}</div>
                         </div>
                       }
@@ -471,7 +471,7 @@ const MainLayout: React.FC = () => {
                     <div className={`flex items-center gap-2 md:gap-3 cursor-pointer p-1 md:p-1.5 pl-2 md:pl-3 pr-1 md:pr-2 rounded-full border transition-all ${isDarkMode ? 'border-slate-700 hover:bg-slate-800 bg-slate-800/60' : 'border-gray-200 hover:bg-white bg-white hover:shadow-sm'}`}>
                         <div className="hidden sm:flex flex-col items-end mr-1">
                              <span className={`text-xs font-bold leading-none ${isDarkMode ? 'text-slate-100' : 'text-slate-700'}`}>{user?.fullName?.split(' ').pop()}</span>
-                             <span className="text-[10px] text-slate-400 leading-none mt-0.5">Admin</span>
+                             <span className="text-[10px] text-slate-400 leading-none mt-0.5">{tRole(user?.role?.name || 'Admin', user?.role?.id || user?.roleId)}</span>
                         </div>
                         <Avatar 
                             style={{ backgroundColor: token.colorPrimary, verticalAlign: 'middle' }} 

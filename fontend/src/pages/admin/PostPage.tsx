@@ -51,7 +51,7 @@ interface Post {
 }
 
 const PostPage: React.FC = () => {
-  const { tr, dateLocale } = useLanguage();
+  const { tr, tMenu, dateLocale } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const menuIdParam = searchParams.get('menuId');
 
@@ -126,8 +126,8 @@ const PostPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-2 sm:px-4 py-4 sm:py-8 bg-[#f0f2f5] min-h-screen">
       {/* HEADER TRANG TIN TỨC */}
       <div className="mb-6 sm:mb-10 text-center">
-          <Title level={1} className="!text-2xl sm:!text-4xl" style={{ color: '#001529', fontWeight: 800 }}>{tr('PORTAL TIN TỨC', 'NEWS PORTAL', '社内ニュースポータル')}</Title>
-          <Paragraph style={{ fontSize: '1.1rem', color: '#595959' }}>
+          <Title level={1} className="!text-2xl sm:!text-4xl !font-extrabold !text-slate-900 dark:!text-slate-100">{tr('PORTAL TIN TỨC', 'NEWS PORTAL', '社内ニュースポータル')}</Title>
+          <Paragraph className="!text-base sm:!text-lg !text-slate-600 dark:!text-slate-400">
             {tr('Không gian cập nhật thông tin và hoạt động nội bộ dành cho nhân viên', 'Stay updated with internal announcements and company activities', '社内のお知らせや最新情報を共有する従業員向けポータル')}
           </Paragraph>
           <div className="max-w-2xl mx-auto mt-6">
@@ -150,7 +150,7 @@ const PostPage: React.FC = () => {
               centered
               items={[
                 { key: 'all', label: <span className="px-4 font-bold uppercase tracking-wider">{tr('Tất cả tin tức', 'All News', 'すべてのお知らせ')}</span> },
-                ...menus.map(m => ({ key: String(m.id), label: <span className="px-4 font-bold uppercase tracking-wider">{m.title}</span> }))
+                ...menus.map(m => ({ key: String(m.id), label: <span className="px-4 font-bold uppercase tracking-wider">{tMenu(m.title)}</span> }))
               ]}
               tabBarStyle={{ marginBottom: 0 }}
           />

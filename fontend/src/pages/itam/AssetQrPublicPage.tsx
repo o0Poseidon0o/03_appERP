@@ -100,7 +100,7 @@ const formatRamManufacturer = (rawMfg?: string): string => {
 const AssetQrPublicPage: React.FC = () => {
   const { code } = useParams<{ code: string }>();
   const navigate = useNavigate();
-  const { tr, dateLocale } = useLanguage();
+  const { tr, tDb, dateLocale } = useLanguage();
   const branding = useBranding();
   const [asset, setAsset] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -455,7 +455,7 @@ const AssetQrPublicPage: React.FC = () => {
             <div className="mb-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
               <div className="font-bold">⚠️ {tr('Cảnh báo Sức khỏe Phần cứng', 'Hardware Health Alerts', 'ハードウェア健全性警告')}:</div>
               {hwHealth.alerts.map((al: string, idx: number) => (
-                <div key={idx}>• {al}</div>
+                <div key={idx}>• {tDb(al)}</div>
               ))}
             </div>
           )}
@@ -477,7 +477,7 @@ const AssetQrPublicPage: React.FC = () => {
                   >
                     {hwHealth.cpu.status === 'GOOD'
                       ? `✓ ${tr('Tốt', 'Good', '正常')} (${tr('Tải', 'Load', '負荷')} ${hwHealth.cpu.loadPercent ?? 0}%)`
-                      : hwHealth.cpu.statusText}
+                      : tDb(hwHealth.cpu.statusText)}
                   </Tag>
                 )}
               </div>
@@ -764,7 +764,7 @@ const AssetQrPublicPage: React.FC = () => {
                         {issues.length > 0 && (
                           <div className="mt-1.5 pt-1 border-t border-red-200/70 space-y-0.5 text-[11px] text-red-700 font-medium">
                             {issues.map((iss: string, i: number) => (
-                              <div key={i}>• {iss}</div>
+                              <div key={i}>• {tDb(iss)}</div>
                             ))}
                           </div>
                         )}
@@ -938,7 +938,7 @@ const AssetQrPublicPage: React.FC = () => {
                       {new Date(m.startDate).toLocaleDateString(dateLocale)}
                     </span>
                   </div>
-                  <div className="text-gray-600 mt-1">{m.description}</div>
+                  <div className="text-gray-600 mt-1">{tDb(m.description)}</div>
                 </div>
               ))}
             </div>

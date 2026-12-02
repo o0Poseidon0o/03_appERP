@@ -40,7 +40,7 @@ interface PermissionItem {
 const UserManagement: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { user: currentUser } = useAuth();
-  const { tr } = useLanguage();
+  const { tr, tRole, tModule, tPerm } = useLanguage();
   const { hasPermission } = useHasPermission();
   
   const canCreate = hasPermission('USER_CREATE'); 
@@ -210,8 +210,8 @@ const UserManagement: React.FC = () => {
       dataIndex: ['role', 'name'],
       render: (text: string, record) => (
         <Space direction="vertical" size={0}>
-          <Tag icon={<SafetyCertificateOutlined />} color={text?.includes('Admin') ? 'volcano' : 'cyan'}>
-            {text?.toUpperCase() || 'USER'}
+          <Tag icon={<SafetyCertificateOutlined />} color={text?.includes('Admin') || record.role?.id === 'ROLE-ADMIN' ? 'volcano' : 'cyan'}>
+            {tRole(text || 'USER', record.role?.id)}
           </Tag>
           {record.userPermissions && record.userPermissions.length > 0 && (
             <Tag color="orange" style={{ marginTop: 4, fontSize: '10px' }}>+{record.userPermissions.length} {tr('quyền riêng', 'custom perms', '個別権限')}</Tag>
@@ -332,7 +332,7 @@ const UserManagement: React.FC = () => {
                     </Col>
                     <Col xs={24} sm={12}>
                       <Form.Item name="roleId" label={tr('Vai trò (Chức năng)', 'Role (Permissions)', '役割（機能権限）')} rules={[{ required: true, message: tr('Vui lòng chọn vai trò', 'Please select a role', '役割を選択してください') }]}>
-                        <Select options={rolesList.map(r => ({ label: r.name, value: r.id }))} />
+                        <Select options={rolesList.map(r => ({ label: tRole(r.name, r.id), value: r.id }))} />
                       </Form.Item>
                     </Col>
                   </Row>
@@ -377,12 +377,12 @@ const UserManagement: React.FC = () => {
                     {Object.entries(groupedPermissions).map(([module, perms]) => (
                       <div key={module} style={{ marginBottom: 16 }}>
                         <Divider orientation={"left" as any} plain>
-                          <span style={{ color: '#1d4ed8', fontWeight: 'bold', fontSize: '11px' }}>{module.toUpperCase()}</span>
+                          <span className="text-blue-700 dark:text-blue-400 font-bold text-[11px] uppercase">{tModule(module)}</span>
                         </Divider>
                         <Row gutter={[16, 8]}>
                           {perms.map(p => (
                             <Col xs={24} sm={12} key={p.id}>
-                              <Checkbox value={p.id}>{p.name}</Checkbox>
+                              <Checkbox value={p.id}>{tPerm(p.name, p.id)}</Checkbox>
                             </Col>
                           ))}
                         </Row>

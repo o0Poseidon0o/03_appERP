@@ -148,7 +148,7 @@ const AssetList = () => {
   const [scannedAsset, setScannedAsset] = useState<IAsset | null>(null);
   const [agentInstallerModalOpen, setAgentInstallerModalOpen] = useState(false);
   const branding = useBranding();
-  const { tr, dateLocale } = useLanguage();
+  const { tr, tDb, dateLocale } = useLanguage();
   const qrPrintAreaRef = useRef<HTMLDivElement>(null);
 
   const getAssetQrValue = (asset: IAsset) => {
@@ -855,7 +855,7 @@ const AssetList = () => {
                       {issues.length > 0 && (
                           <div className="pt-1 border-t border-red-200/70 space-y-0.5 text-[11px] text-red-700 font-medium">
                               {issues.map((iss: string, i: number) => (
-                                  <div key={i}>• {iss}</div>
+                                  <div key={i}>• {tDb(iss)}</div>
                               ))}
                           </div>
                       )}
@@ -945,12 +945,12 @@ const AssetList = () => {
                       • <b>RAM:</b>{' '}
                       {hwHealth.ram?.usedGB != null
                           ? `${tr('Đang dùng', 'Used', '使用中')} ${hwHealth.ram.usedGB}/${hwHealth.ram.totalGB} GB (${hwHealth.ram.usagePercent}% - ${tr('Trống', 'Free', '空き')} ${hwHealth.ram.freeGB} GB)`
-                          : `${ram || 'N/A'} (${hwHealth.ram?.statusText || tr('Ổn định', 'Stable', '安定')})`}
+                          : `${ram || 'N/A'} (${hwHealth.ram?.statusText ? tDb(hwHealth.ram.statusText) : tr('Ổn định', 'Stable', '安定')})`}
                   </div>
                   <div>
                       • <b>{tr('Ổ cứng (S.M.A.R.T)', 'Storage (S.M.A.R.T)', 'ストレージ (S.M.A.R.T)')}:</b>{' '}
                       <span className={hwHealth.diskStatus === 'CRITICAL' ? 'text-red-600 font-bold' : hwHealth.diskStatus === 'WARNING' ? 'text-amber-600 font-semibold' : 'text-emerald-700'}>
-                          {hwHealth.diskText || 'S.M.A.R.T OK'}
+                          {hwHealth.diskText ? tDb(hwHealth.diskText) : 'S.M.A.R.T OK'}
                       </span>
                   </div>
                   {batInfo && (
@@ -983,7 +983,7 @@ const AssetList = () => {
                   {Array.isArray(hwHealth.alerts) && hwHealth.alerts.length > 0 && (
                       <div className="pt-1 border-t text-amber-700 space-y-0.5">
                           {hwHealth.alerts.map((al: string, idx: number) => (
-                              <div key={idx}>⚠️ {al}</div>
+                              <div key={idx}>⚠️ {tDb(al)}</div>
                           ))}
                       </div>
                   )}

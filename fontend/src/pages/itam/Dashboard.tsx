@@ -111,7 +111,7 @@ const Dashboard = () => {
   const [selectedFactory, setSelectedFactory] = useState<string>('ALL');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
   const navigate = useNavigate();
-  const { tr, dateLocale } = useLanguage();
+  const { tr, tDb, dateLocale } = useLanguage();
 
   const { socket, isConnected } = useSocket();
 
@@ -558,7 +558,7 @@ const Dashboard = () => {
           dataIndex: 'description',
           key: 'desc',
           render: (t: string) => (
-            <span className="text-slate-700 text-xs leading-relaxed">{t}</span>
+            <span className="text-slate-700 text-xs leading-relaxed">{tDb(t)}</span>
           ),
         },
       ];
@@ -771,11 +771,11 @@ const Dashboard = () => {
                 {parts.length > 1 ? (
                   <ul className="m-0 pl-4 space-y-0.5 list-disc">
                     {parts.map((p, idx) => (
-                      <li key={idx}>{p}</li>
+                      <li key={idx}>{tDb(p)}</li>
                     ))}
                   </ul>
                 ) : (
-                  <span>{t}</span>
+                  <span>{tDb(t)}</span>
                 )}
               </div>
             );
@@ -798,7 +798,7 @@ const Dashboard = () => {
           title: tr('Trạng thái Bản quyền', 'License Status', 'ライセンス状態'),
           dataIndex: 'licenseNote',
           key: 'licenseNote',
-          render: (t: string) => <Tag color="error">{t || tr('Chưa kích hoạt (Unlicensed)', 'Unlicensed', '未認証')}</Tag>,
+          render: (t: string) => <Tag color="error">{t ? tDb(t) : tr('Chưa kích hoạt (Unlicensed)', 'Unlicensed', '未認証')}</Tag>,
         },
       ];
     }
@@ -850,9 +850,18 @@ const Dashboard = () => {
     ...entry,
     name: statusPieLabelMap[entry.code] || entry.name,
   }));
-  const osChartData = stats?.charts?.byOs || [];
-  const ramGenChartData = stats?.charts?.byRamGen || [];
-  const barFactoryData = stats?.charts?.byFactory || [];
+  const osChartData = (stats?.charts?.byOs || []).map((entry: any) => ({
+    ...entry,
+    name: tDb(entry.name),
+  }));
+  const ramGenChartData = (stats?.charts?.byRamGen || []).map((entry: any) => ({
+    ...entry,
+    name: tDb(entry.name),
+  }));
+  const barFactoryData = (stats?.charts?.byFactory || []).map((entry: any) => ({
+    ...entry,
+    name: tDb(entry.name),
+  }));
   const recentUpgrades = (stats?.lists?.upgraded || []).slice(0, 6);
 
   const totalComputing = cards.totalComputing || cards.total || 0;
@@ -1456,7 +1465,7 @@ const Dashboard = () => {
               width: 140,
               render: (t: string) => (
                 <Tag color="geekblue" className="font-bold m-0">
-                  🏭 {t}
+                  🏭 {tDb(t)}
                 </Tag>
               ),
             },
@@ -1465,7 +1474,7 @@ const Dashboard = () => {
               dataIndex: 'departmentName',
               key: 'departmentName',
               width: 200,
-              render: (t: string) => <span className="font-semibold text-slate-700">🏢 {t}</span>,
+              render: (t: string) => <span className="font-semibold text-slate-700">🏢 {tDb(t)}</span>,
             },
             {
               title: tr('Tổng số máy', 'Total', '合計'),
@@ -1598,7 +1607,7 @@ const Dashboard = () => {
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-700 leading-relaxed">{log.description}</div>
+                    <div className="text-xs text-slate-700 leading-relaxed">{tDb(log.description)}</div>
                   </div>
                   <div className="text-[11px] text-gray-400 shrink-0 font-mono">
                     {log.startDate ? new Date(log.startDate).toLocaleString(dateLocale) : ''}

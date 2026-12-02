@@ -24,7 +24,7 @@ interface ChangePasswordValues {
 
 const Profile: React.FC = () => {
   const { user, updateLocalUser } = useAuth();
-  const { t } = useLanguage();
+  const { t, tRole } = useLanguage();
   const { token } = theme.useToken();
   const { message } = App.useApp();
 
@@ -321,7 +321,7 @@ const Profile: React.FC = () => {
               <h3 className="text-xl font-bold text-slate-800 mb-1">{fullUserInfo?.fullName || user?.fullName}</h3>
               <p className="text-gray-500 mb-4">{fullUserInfo?.email || user?.email}</p>
               <div className="flex flex-wrap justify-center gap-2">
-                <Tag color="blue" className="px-3 py-1 rounded-full border-none font-medium">{fullUserInfo?.role?.name || user?.role?.name || "User"}</Tag>
+                <Tag color="blue" className="px-3 py-1 rounded-full border-none font-medium">{tRole(fullUserInfo?.role?.name || user?.role?.name || "User", fullUserInfo?.role?.id || user?.role?.id)}</Tag>
                 <Tag color="cyan" className="px-3 py-1 rounded-full border-none font-mono">{user?.id}</Tag>
               </div>
             </div>

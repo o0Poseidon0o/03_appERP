@@ -20,7 +20,7 @@ interface Props {
 }
 
 const AssetMaintenanceDrawer = ({ open, asset, onClose }: Props) => {
-    const { tr, dateLocale } = useLanguage();
+    const { tr, tDb, dateLocale } = useLanguage();
     const { isDarkMode } = useTheme();
     const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -102,7 +102,7 @@ const AssetMaintenanceDrawer = ({ open, asset, onClose }: Props) => {
             dataIndex: 'description',
             render: (text: string, record: any) => (
                 <div className="flex flex-col items-start">
-                    <span className="font-medium text-slate-700 leading-tight">{text}</span>
+                    <span className="font-medium text-slate-700 leading-tight">{tDb(text)}</span>
                     {renderTypeTag(record.type)}
                 </div>
             )

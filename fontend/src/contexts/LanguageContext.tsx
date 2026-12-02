@@ -4,12 +4,26 @@ import viVN from 'antd/locale/vi_VN';
 import enUS from 'antd/locale/en_US';
 import jaJP from 'antd/locale/ja_JP';
 import { dictionaries, LANGUAGE_OPTIONS, type AppLanguage, type TranslationKey } from '../i18n';
+import {
+  translateDbText,
+  translateRoleName,
+  translatePermissionName,
+  translateModuleName,
+  translateAssetTypeName,
+  translateMenuTitle,
+} from '../i18n/dbTranslator';
 
 interface LanguageContextType {
   lang: AppLanguage;
   setLang: (lang: AppLanguage) => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   tr: (viText: string, enText: string, jaText: string) => string;
+  tDb: (raw?: string | null) => string;
+  tRole: (name?: string | null, roleId?: string | null) => string;
+  tPerm: (name?: string | null, permId?: string | null) => string;
+  tModule: (moduleName?: string | null) => string;
+  tAssetType: (name?: string | null, code?: string | null) => string;
+  tMenu: (title?: string | null) => string;
   antdLocale: Locale;
   dateLocale: string;
 }
@@ -74,6 +88,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [lang]
   );
 
+  const tDb = useCallback((raw?: string | null) => translateDbText(raw, lang), [lang]);
+  const tRole = useCallback((name?: string | null, roleId?: string | null) => translateRoleName(name, roleId, lang), [lang]);
+  const tPerm = useCallback((name?: string | null, permId?: string | null) => translatePermissionName(name, permId, lang), [lang]);
+  const tModule = useCallback((moduleName?: string | null) => translateModuleName(moduleName, lang), [lang]);
+  const tAssetType = useCallback((name?: string | null, code?: string | null) => translateAssetTypeName(name, code, lang), [lang]);
+  const tMenu = useCallback((title?: string | null) => translateMenuTitle(title, lang), [lang]);
+
   const dateLocale = useMemo(
     () => LANGUAGE_OPTIONS.find((o) => o.code === lang)?.dateLocale || 'vi-VN',
     [lang]
@@ -85,10 +106,16 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLang,
       t,
       tr,
+      tDb,
+      tRole,
+      tPerm,
+      tModule,
+      tAssetType,
+      tMenu,
       antdLocale: ANTD_LOCALES[lang],
       dateLocale,
     }),
-    [lang, setLang, t, tr, dateLocale]
+    [lang, setLang, t, tr, tDb, tRole, tPerm, tModule, tAssetType, tMenu, dateLocale]
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

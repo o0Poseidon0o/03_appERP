@@ -35,7 +35,7 @@ interface Attachment {
 }
 
 const Dashboard: React.FC = () => {
-  const { tr, dateLocale } = useLanguage();
+  const { tr, tMenu, dateLocale } = useLanguage();
   const [form] = Form.useForm();
   
   const [stats, setStats] = useState({ users: 0, posts: 0 });
@@ -295,7 +295,7 @@ const Dashboard: React.FC = () => {
                 <Col xs={24} sm={12}>
                     <Form.Item name="menuId" label={<span className="font-bold">{tr('Chuyên mục', 'Category', 'カテゴリ')}</span>} rules={[{ required: true, message: tr('Vui lòng chọn chuyên mục', 'Please select a category', 'カテゴリを選択してください') }]}>
                         <Select placeholder={tr('Chọn mục', 'Select category', 'カテゴリを選択')} size="large" className="rounded-lg">
-                            {menus.map(m => <Select.Option key={m.id} value={m.id}>{m.title}</Select.Option>)}
+                            {menus.map(m => <Select.Option key={m.id} value={m.id}>{tMenu(m.title)}</Select.Option>)}
                         </Select>
                     </Form.Item>
                 </Col>

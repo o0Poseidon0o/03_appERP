@@ -20,7 +20,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 const PeripheralList = () => {
-  const { tr } = useLanguage();
+  const { tr, tAssetType } = useLanguage();
   const [data, setData] = useState<IAsset[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -433,7 +433,7 @@ const PeripheralList = () => {
                 onChange={(val) => setSelectedType(val)}
             >
                 {peripheralTypes.map(t => (
-                    <Select.Option key={t.id} value={t.id}>{t.name}</Select.Option>
+                    <Select.Option key={t.id} value={t.id}>{tAssetType(t.name, t.code)}</Select.Option>
                 ))}
             </Select>
             <Button icon={<ReloadOutlined />} onClick={() => fetchData(pagination.current)} />

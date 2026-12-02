@@ -37,7 +37,7 @@ interface Workflow {
 
 const WorkflowManagement: React.FC = () => {
   const { message } = AntdApp.useApp();
-  const { tr } = useLanguage();
+  const { tr, tRole } = useLanguage();
   const [form] = Form.useForm();
 
   const workflowTypes = [
@@ -165,7 +165,7 @@ const WorkflowManagement: React.FC = () => {
                 <div className="flex flex-wrap gap-1">
                     {roleIds.map(rid => {
                         const r = roles.find(role => role.id === rid);
-                        return <Tag key={rid} className="rounded-full" color="geekblue">{r?.name || rid}</Tag>;
+                        return <Tag key={rid} className="rounded-full" color="geekblue">{tRole(r?.name || rid, rid)}</Tag>;
                     })}
                 </div>
             );
@@ -314,7 +314,7 @@ const WorkflowManagement: React.FC = () => {
                         allowClear 
                         size="large"
                         placeholder={tr('Mặc định: Tất cả nhân viên', 'Default: All employees', 'デフォルト：全社員')}
-                        options={roles.map(r => ({ value: r.id, label: r.name }))}
+                        options={roles.map(r => ({ value: r.id, label: tRole(r.name, r.id) }))}
                         className="rounded-lg"
                       />
                   </Form.Item>
@@ -379,7 +379,7 @@ const WorkflowManagement: React.FC = () => {
                               return (
                                 <Form.Item {...restField} name={[name, 'roleId']} label={tr('Chọn Vai trò', 'Select Role', '役割を選択')} rules={[{ required: true, message: tr('Bắt buộc', 'Required', '必須項目です') }]} className="mb-0 font-medium">
                                   <Select size="large" placeholder={tr('Chọn Role...', 'Select role...', '役割を選択...')} showSearch optionFilterProp="children" className="rounded-lg">
-                                    {roles.map(r => <Option key={r.id} value={r.id}>{r.name}</Option>)}
+                                    {roles.map(r => <Option key={r.id} value={r.id}>{tRole(r.name, r.id)}</Option>)}
                                   </Select>
                                 </Form.Item>
                               );

@@ -12,7 +12,7 @@ interface PeripheralFormProps {
 }
 
 const PeripheralForm: React.FC<PeripheralFormProps> = ({ open, onCancel, onSuccess, initialValues }) => {
-  const { tr } = useLanguage();
+  const { tr, tAssetType } = useLanguage();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   
@@ -111,7 +111,7 @@ const PeripheralForm: React.FC<PeripheralFormProps> = ({ open, onCancel, onSucce
           <Col xs={24} sm={12}>
             <Form.Item name="typeId" label={tr('Loại thiết bị', 'Device Type', '機器種別')} rules={[{ required: true, message: tr('Chọn loại thiết bị', 'Please select a device type', '機器種別を選択してください') }]}>
               <Select placeholder={tr('Chọn loại...', 'Select type...', '種別を選択...')}>
-                {peripheralTypes.map(t => <Select.Option key={t.id} value={t.id}>{t.name}</Select.Option>)}
+                {peripheralTypes.map(t => <Select.Option key={t.id} value={t.id}>{tAssetType(t.name, t.code)}</Select.Option>)}
               </Select>
             </Form.Item>
           </Col>

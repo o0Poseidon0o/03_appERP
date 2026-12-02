@@ -45,7 +45,7 @@ interface RoleApiResponse {
 
 const RoleManagement: React.FC = () => {
   const { message } = AntdApp.useApp();
-  const { tr } = useLanguage();
+  const { tr, tRole, tModule, tPerm } = useLanguage();
   
   const [roles, setRoles] = useState<Role[]>([]);
   const [allPermissions, setAllPermissions] = useState<Permission[]>([]);
@@ -177,7 +177,7 @@ const RoleManagement: React.FC = () => {
         </h2>
         {selectedRole && (
           <Tag color="indigo" className="px-3 py-1 border-none shadow-sm">
-            {tr('Cấu hình cho:', 'Configuring:', '設定対象:')} <b>{selectedRole.name}</b>
+            {tr('Cấu hình cho:', 'Configuring:', '設定対象:')} <b>{tRole(selectedRole.name, selectedRole.id)}</b>
           </Tag>
         )}
       </div>
@@ -198,7 +198,7 @@ const RoleManagement: React.FC = () => {
                 onClick={() => setSelectedRole(item)}
                 className={`p-3 sm:p-4 cursor-pointer border-b border-slate-50 transition-all hover:bg-slate-50 ${selectedRole?.id === item.id ? 'bg-indigo-50 border-r-4 border-r-indigo-500' : ''}`}
               >
-                <div className="font-bold text-slate-700">{item.name}</div>
+                <div className="font-bold text-slate-700">{tRole(item.name, item.id)}</div>
                 <div className="text-xs text-slate-400 flex justify-between mt-1 italic">
                   <span>ID: {item.id}</span>
                   <span className="text-indigo-500">{item.permissionIds.length} {tr('quyền', 'permissions', '件の権限')}</span>
@@ -237,7 +237,7 @@ const RoleManagement: React.FC = () => {
                 return (
                   <div key={mod} className="mb-4 sm:mb-6 p-3 sm:p-5 border border-slate-100 rounded-xl bg-white shadow-sm">
                     <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
-                      <Tag color="blue" className="font-bold border-none px-3 uppercase text-[10px] tracking-wider">{mod}</Tag>
+                      <Tag color="blue" className="font-bold border-none px-3 uppercase text-[10px] tracking-wider">{tModule(mod)}</Tag>
                       <Button 
                         size="small" 
                         type="dashed" 
@@ -246,7 +246,7 @@ const RoleManagement: React.FC = () => {
                         disabled={isAllSelected || selectedRole.id === 'ROLE-ADMIN'}
                         className="text-[11px]"
                       >
-                        {tr(`Chọn nhanh tất cả ${mod}`, `Select all ${mod}`, `${mod}をすべて選択`)}
+                        {tr(`Chọn nhanh tất cả ${tModule(mod)}`, `Select all ${tModule(mod)}`, `${tModule(mod)}をすべて選択`)}
                       </Button>
                     </div>
                     
@@ -260,7 +260,7 @@ const RoleManagement: React.FC = () => {
                         {perms.map((p: Permission) => (
                           <Col xs={24} sm={12} xl={8} key={p.id}>
                             <Checkbox value={p.id} className="text-slate-600 text-sm">
-                              {p.name}
+                              {tPerm(p.name, p.id)}
                             </Checkbox>
                           </Col>
                         ))}
