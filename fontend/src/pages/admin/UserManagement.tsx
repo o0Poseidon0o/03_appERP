@@ -366,7 +366,7 @@ const UserManagement: React.FC = () => {
               disabled: !editingUser,
               children: (
                 <div style={{ padding: '10px 0', maxHeight: '400px', overflowY: 'auto' }}>
-                  <div style={{ marginBottom: 16, padding: '8px 12px', background: '#fff7ed', borderRadius: 6, color: '#9a3412', fontSize: '12px', border: '1px solid #ffedd5' }}>
+                  <div className="mb-4 px-3 py-2 rounded-md text-xs bg-orange-50 text-orange-800 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-200 dark:border-orange-800/60">
                     {tr('Quyền được chọn tại đây sẽ được ', 'Permissions selected here will be ', 'ここで選択した権限は、現在の役割の権限に')}<b>{tr('cộng dồn', 'added', '追加')}</b>{tr(' vào quyền của Vai trò hiện tại.', ' on top of the current Role permissions.', 'されます。')}
                   </div>
                   <Checkbox.Group 

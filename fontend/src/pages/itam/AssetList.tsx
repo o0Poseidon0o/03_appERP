@@ -1567,7 +1567,7 @@ const AssetList = () => {
 
         <div
           ref={qrPrintAreaRef}
-          className="max-h-[420px] overflow-y-auto p-3 bg-white border rounded-lg grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"
+          className="qr-print-area max-h-[420px] overflow-y-auto p-3 bg-white border rounded-lg grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"
         >
           {qrAssetsToPrint.map((asset) => {
             const specs: any = asset.customSpecs || {};

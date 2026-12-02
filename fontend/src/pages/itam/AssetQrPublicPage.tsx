@@ -30,6 +30,7 @@ import axiosClient from '../../api/axiosClient';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useBranding } from '../../hooks/useBranding';
 import LanguageSwitcher from '../../components/LanguageSwitcher';
+import ThemeToggle from '../../components/ThemeToggle';
 
 const JEDEC_RAM_BRAND_MAP: Record<string, string> = {
   '04CD': 'G.Skill',
@@ -231,7 +232,10 @@ const AssetQrPublicPage: React.FC = () => {
               </div>
             </div>
             <div className="flex flex-col items-end gap-1.5 shrink-0">
-              <LanguageSwitcher compact />
+              <div className="flex items-center gap-1.5">
+                <LanguageSwitcher compact dark />
+                <ThemeToggle compact onDarkSurface />
+              </div>
               <Tag color="cyan" className="m-0 font-bold">
                 {statusTextMap[asset.status] || asset.status}
               </Tag>

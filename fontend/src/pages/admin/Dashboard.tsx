@@ -405,7 +405,9 @@ const Dashboard: React.FC = () => {
       <style>{`
         .editor-custom .ql-container { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; font-family: 'Inter', sans-serif; }
         .editor-custom .ql-toolbar { border-top-left-radius: 12px; border-top-right-radius: 12px; background: #f8fafc; }
+        html.dark .editor-custom .ql-toolbar { background: #0f172a; }
         .custom-table .ant-table-thead > tr > th { background: #f8fafc; color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.05em; }
+        html.dark .custom-table .ant-table-thead > tr > th { background: #162032; color: #cbd5e1; }
         .ant-modal-content { border-radius: 24px; padding: 24px; }
       `}</style>
     </div>

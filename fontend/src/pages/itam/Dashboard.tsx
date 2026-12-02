@@ -55,6 +55,7 @@ import {
 
 import { useSocket } from '../../contexts/SocketContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import axiosClient from '../../api/axiosClient';
 
 const { Title, Text } = Typography;
@@ -82,7 +83,29 @@ type ModalType =
   | null;
 
 const Dashboard = () => {
+  const { isDarkMode } = useTheme();
   const [loading, setLoading] = useState(true);
+
+  const chartGridStroke = isDarkMode ? '#334155' : '#f1f5f9';
+  const chartTickFill = isDarkMode ? '#cbd5e1' : '#475569';
+  const chartLabelFill = isDarkMode ? '#e2e8f0' : '#334155';
+  const chartCursorFill = isDarkMode ? 'rgba(51, 65, 85, 0.45)' : '#f8fafc';
+  const chartTooltipStyle: React.CSSProperties = isDarkMode
+    ? {
+        borderRadius: '10px',
+        border: '1px solid #334155',
+        backgroundColor: '#0f172a',
+        color: '#f1f5f9',
+        boxShadow: '0 8px 24px rgb(0 0 0 / 0.45)',
+      }
+    : {
+        borderRadius: '10px',
+        border: 'none',
+        boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
+      };
+  const chartTooltipItemStyle: React.CSSProperties = {
+    color: isDarkMode ? '#f1f5f9' : '#0f172a',
+  };
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [selectedFactory, setSelectedFactory] = useState<string>('ALL');
@@ -1181,16 +1204,13 @@ const Dashboard = () => {
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{
-                      borderRadius: '10px',
-                      border: 'none',
-                      boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
-                    }}
+                    contentStyle={chartTooltipStyle}
+                    itemStyle={chartTooltipItemStyle}
                   />
                   <Legend
                     verticalAlign="bottom"
                     iconType="circle"
-                    wrapperStyle={{ fontSize: '12px' }}
+                    wrapperStyle={{ fontSize: '12px', color: chartTickFill }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -1220,26 +1240,23 @@ const Dashboard = () => {
                   data={osChartData}
                   margin={{ top: 5, right: 32, left: 10, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartGridStroke} />
                   <XAxis type="number" hide />
                   <YAxis
                     dataKey="name"
                     type="category"
                     width={110}
-                    tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTickFill, fontSize: 12, fontWeight: 500 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
-                    cursor={{ fill: '#f8fafc' }}
-                    contentStyle={{
-                      borderRadius: '10px',
-                      border: 'none',
-                      boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
-                    }}
+                    cursor={{ fill: chartCursorFill }}
+                    contentStyle={chartTooltipStyle}
+                    itemStyle={chartTooltipItemStyle}
                   />
                   <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#3b82f6" radius={[0, 6, 6, 0]} barSize={22}>
-                    <LabelList dataKey="value" position="right" fill="#334155" fontSize={12} fontWeight={600} />
+                    <LabelList dataKey="value" position="right" fill={chartLabelFill} fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -1269,24 +1286,21 @@ const Dashboard = () => {
                     data={ramGenChartData}
                     margin={{ top: 18, right: 10, left: -25, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridStroke} />
                     <XAxis
                       dataKey="name"
-                      tick={{ fill: '#475569', fontSize: 12, fontWeight: 600 }}
+                      tick={{ fill: chartTickFill, fontSize: 12, fontWeight: 600 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
                     <Tooltip
-                      cursor={{ fill: '#f8fafc' }}
-                      contentStyle={{
-                        borderRadius: '10px',
-                        border: 'none',
-                        boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
-                      }}
+                      cursor={{ fill: chartCursorFill }}
+                      contentStyle={chartTooltipStyle}
+                      itemStyle={chartTooltipItemStyle}
                     />
                     <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#6366f1" radius={[6, 6, 0, 0]} barSize={34}>
-                      <LabelList dataKey="value" position="top" fill="#475569" fontSize={12} fontWeight={600} />
+                      <LabelList dataKey="value" position="top" fill={chartLabelFill} fontSize={12} fontWeight={600} />
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
@@ -1333,26 +1347,23 @@ const Dashboard = () => {
                   data={barFactoryData}
                   margin={{ top: 5, right: 32, left: 10, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartGridStroke} />
                   <XAxis type="number" hide />
                   <YAxis
                     dataKey="name"
                     type="category"
                     width={95}
-                    tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTickFill, fontSize: 12, fontWeight: 500 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
-                    cursor={{ fill: '#f8fafc' }}
-                    contentStyle={{
-                      borderRadius: '10px',
-                      border: 'none',
-                      boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
-                    }}
+                    cursor={{ fill: chartCursorFill }}
+                    contentStyle={chartTooltipStyle}
+                    itemStyle={chartTooltipItemStyle}
                   />
                   <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#10b981" radius={[0, 6, 6, 0]} barSize={24}>
-                    <LabelList dataKey="value" position="right" fill="#334155" fontSize={12} fontWeight={600} />
+                    <LabelList dataKey="value" position="right" fill={chartLabelFill} fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

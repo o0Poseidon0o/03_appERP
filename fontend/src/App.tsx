@@ -46,7 +46,7 @@ const PrivateRoute = ({ children }: { children: JSX.Element }) => {
 
   if (isLoading) {
     return (
-      <div className="h-screen flex justify-center items-center bg-gray-50">
+      <div className="h-screen flex justify-center items-center bg-slate-50 dark:bg-slate-950">
         <Spin size="large" tip={t('common.appLoading')} />
       </div>
     );
@@ -84,14 +84,51 @@ const AppContent = () => {
           colorPrimary: "#6366f1",
           borderRadius: 8,
           fontFamily: "'Inter', 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Meiryo', system-ui, sans-serif",
+          ...(isDarkMode
+            ? {
+                colorBgBase: "#0f172a",
+                colorBgContainer: "#1e293b",
+                colorBgElevated: "#1e293b",
+                colorBgLayout: "#0b1120",
+                colorBorder: "#334155",
+                colorBorderSecondary: "#263348",
+                colorText: "#f1f5f9",
+                colorTextSecondary: "#94a3b8",
+                colorFillSecondary: "rgba(51, 65, 85, 0.55)",
+                colorFillTertiary: "rgba(30, 41, 59, 0.7)",
+              }
+            : {
+                colorBgLayout: "#f1f5f9",
+              }),
         },
         components: {
           Layout: {
-            bodyBg: isDarkMode ? "#111827" : "#f3f4f6",
-            headerBg: isDarkMode ? "#1f2937" : "#ffffff",
-            siderBg: isDarkMode ? "#111827" : "#001529",
+            bodyBg: isDarkMode ? "#0b1120" : "#f1f5f9",
+            headerBg: isDarkMode ? "#0f172a" : "#ffffff",
+            siderBg: isDarkMode ? "#0f172a" : "#001529",
           },
-          Card: { headerBg: "transparent" },
+          Card: {
+            headerBg: "transparent",
+            colorBgContainer: isDarkMode ? "#1e293b" : "#ffffff",
+          },
+          Table: {
+            headerBg: isDarkMode ? "#162032" : "#f8fafc",
+            headerColor: isDarkMode ? "#cbd5e1" : "#475569",
+            rowHoverBg: isDarkMode ? "#263449" : "#f8fafc",
+            borderColor: isDarkMode ? "#263348" : "#f1f5f9",
+          },
+          Modal: {
+            contentBg: isDarkMode ? "#1e293b" : "#ffffff",
+            headerBg: isDarkMode ? "#1e293b" : "#ffffff",
+          },
+          Drawer: {
+            colorBgElevated: isDarkMode ? "#1e293b" : "#ffffff",
+          },
+          Menu: {
+            darkItemBg: isDarkMode ? "#0f172a" : "#001529",
+            darkSubMenuItemBg: isDarkMode ? "#0b1120" : "#000c17",
+            darkItemSelectedBg: "#4f46e5",
+          },
         },
       }}
     >

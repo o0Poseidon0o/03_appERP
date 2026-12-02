@@ -1,17 +1,336 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* Nếu muốn reset CSS của trình duyệt để không ảnh hưởng Ant Design quá nhiều,
-   bạn có thể giữ nguyên, hoặc chỉnh sửa sau. 
-   Thường thì Tailwind v4 reset khá mạnh tay. */
+/* ============================================================================
+   BASE & COLOR SCHEME
+   ============================================================================ */
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
 
 body {
   margin: 0;
   padding: 0;
-  background-color: #f0f2f5; /* Màu nền ERP */
+  background-color: #f1f5f9;
+  color: #0f172a;
   overflow-x: hidden;
 }
 
-/* --- TỐI ƯU GIAO DIỆN MOBILE & TABLET TOÀN HỆ THỐNG --- */
+html.dark body {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+/* ============================================================================
+   SMOOTH THEME TRANSITIONS (View Transitions API + CSS Fallback)
+   ============================================================================ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
+  transition-duration: 280ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Subtle custom scrollbars for Light & Dark modes */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.9);
+}
+
+/* ============================================================================
+   GLOBAL DARK MODE COMPATIBILITY LAYER
+   Adapts legacy light Tailwind surfaces, text, borders, and soft badges to a
+   cohesive Slate Dark palette while preserving:
+   - Explicit `dark:*` utilities on any element
+   - White QR sticker previews (`.qr-print-area`, `.qr-label-card`)
+   ============================================================================ */
+html.dark .bg-white:not(.qr-label-card):not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]) {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-slate-50:not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]),
+html.dark .bg-gray-50:not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]),
+html.dark .bg-\[\#f0f2f5\]:not([class*="dark:bg-"]) {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-50\/80:not([class*="dark:bg-"]),
+html.dark .bg-slate-50\/50:not([class*="dark:bg-"]) {
+  background-color: rgba(15, 23, 42, 0.7) !important;
+}
+
+html.dark .bg-slate-100:not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]),
+html.dark .bg-gray-100:not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]) {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-gray-200:not(.qr-print-area):not(.qr-print-area *):not([class*="dark:bg-"]) {
+  background-color: #334155 !important;
+}
+
+/* Tinted soft pastel boxes & badges in Dark Mode */
+html.dark .bg-blue-50:not([class*="dark:bg-"]),
+html.dark .bg-blue-50\/60:not([class*="dark:bg-"]),
+html.dark .bg-blue-50\/50:not([class*="dark:bg-"]) {
+  background-color: rgba(59, 130, 246, 0.14) !important;
+}
+
+html.dark .bg-indigo-50:not([class*="dark:bg-"]),
+html.dark .bg-indigo-50\/50:not([class*="dark:bg-"]) {
+  background-color: rgba(99, 102, 241, 0.15) !important;
+}
+
+html.dark .bg-emerald-50:not([class*="dark:bg-"]),
+html.dark .bg-emerald-50\/40:not([class*="dark:bg-"]) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .bg-amber-50:not([class*="dark:bg-"]),
+html.dark .bg-amber-50\/50:not([class*="dark:bg-"]),
+html.dark .bg-amber-50\/80:not([class*="dark:bg-"]),
+html.dark .bg-amber-50\/90:not([class*="dark:bg-"]) {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+html.dark .bg-orange-50:not([class*="dark:bg-"]),
+html.dark .bg-orange-50\/40:not([class*="dark:bg-"]) {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+
+html.dark .bg-red-50:not([class*="dark:bg-"]),
+html.dark .bg-red-50\/90:not([class*="dark:bg-"]) {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+}
+
+html.dark .bg-purple-50:not([class*="dark:bg-"]),
+html.dark .bg-purple-50\/50:not([class*="dark:bg-"]) {
+  background-color: rgba(168, 85, 247, 0.15) !important;
+}
+
+/* Text colors in Dark Mode (keep QR print stickers crisp black) */
+html.dark .text-slate-900:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .text-slate-800:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .\!text-slate-800:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .text-gray-800:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]) {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-slate-700:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .text-gray-700:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]) {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-600:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .text-gray-600:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]) {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]),
+html.dark .text-gray-500:not(.qr-label-card *):not(.qr-print-area *):not([class*="dark:text-"]) {
+  color: #94a3b8 !important;
+}
+
+/* Tinted text contrast boost in Dark Mode */
+html.dark .text-blue-900:not([class*="dark:text-"]),
+html.dark .text-blue-800:not([class*="dark:text-"]),
+html.dark .text-blue-700:not([class*="dark:text-"]) {
+  color: #93c5fd !important;
+}
+
+html.dark .text-indigo-700:not([class*="dark:text-"]),
+html.dark .text-indigo-600:not([class*="dark:text-"]) {
+  color: #a5b4fc !important;
+}
+
+html.dark .text-emerald-900:not([class*="dark:text-"]),
+html.dark .text-emerald-700:not([class*="dark:text-"]) {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-900:not([class*="dark:text-"]),
+html.dark .text-amber-800:not([class*="dark:text-"]),
+html.dark .text-amber-700:not([class*="dark:text-"]) {
+  color: #fcd34d !important;
+}
+
+html.dark .text-purple-700:not([class*="dark:text-"]),
+html.dark .text-purple-600:not([class*="dark:text-"]) {
+  color: #d8b4fe !important;
+}
+
+html.dark .text-orange-600:not([class*="dark:text-"]) {
+  color: #fdba74 !important;
+}
+
+html.dark .text-red-600:not([class*="dark:text-"]) {
+  color: #fca5a5 !important;
+}
+
+/* Borders in Dark Mode */
+html.dark .border-slate-50:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-slate-100:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-slate-200:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .\!border-slate-200:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-gray-100:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-gray-200:not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-gray-300:not(.qr-label-card):not(.qr-print-area *):not([class*="dark:border-"]),
+html.dark .border-white:not([class*="dark:border-"]) {
+  border-color: #334155 !important;
+}
+
+html.dark .border-blue-100:not([class*="dark:border-"]),
+html.dark .border-blue-200:not([class*="dark:border-"]) {
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+html.dark .border-indigo-100:not([class*="dark:border-"]),
+html.dark .border-indigo-200:not([class*="dark:border-"]) {
+  border-color: rgba(99, 102, 241, 0.35) !important;
+}
+
+html.dark .border-emerald-200:not([class*="dark:border-"]),
+html.dark .border-emerald-300:not([class*="dark:border-"]) {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .border-amber-100:not([class*="dark:border-"]),
+html.dark .border-amber-200:not([class*="dark:border-"]),
+html.dark .border-amber-300:not([class*="dark:border-"]) {
+  border-color: rgba(245, 158, 11, 0.38) !important;
+}
+
+html.dark .border-orange-100:not([class*="dark:border-"]),
+html.dark .border-orange-200:not([class*="dark:border-"]) {
+  border-color: rgba(249, 115, 22, 0.35) !important;
+}
+
+html.dark .border-red-100:not([class*="dark:border-"]),
+html.dark .border-red-200:not([class*="dark:border-"]) {
+  border-color: rgba(239, 68, 68, 0.38) !important;
+}
+
+html.dark .border-purple-200:not([class*="dark:border-"]) {
+  border-color: rgba(168, 85, 247, 0.35) !important;
+}
+
+/* Hover states in Dark Mode */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/80:hover,
+html.dark .hover\:bg-gray-100:hover {
+  background-color: rgba(51, 65, 85, 0.55) !important;
+}
+
+html.dark .hover\:bg-blue-50:hover,
+html.dark .hover\:bg-indigo-50:hover {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+}
+
+html.dark .hover\:bg-amber-50:hover,
+html.dark .hover\:bg-amber-100:hover,
+html.dark .hover\:bg-orange-50:hover {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+}
+
+html.dark .hover\:bg-purple-50:hover {
+  background-color: rgba(168, 85, 247, 0.22) !important;
+}
+
+html.dark .hover\:bg-red-50:hover,
+html.dark .hover\:bg-red-100:hover {
+  background-color: rgba(239, 68, 68, 0.24) !important;
+}
+
+html.dark .hover\:\!bg-emerald-100:hover {
+  background-color: rgba(16, 185, 129, 0.25) !important;
+}
+
+/* Soft shadows don't glow white in Dark Mode */
+html.dark .shadow-slate-200\/50,
+html.dark .shadow-blue-200,
+html.dark .shadow-blue-50 {
+  --tw-shadow-color: rgba(2, 6, 23, 0.55) !important;
+}
+
+/* React Quill Rich Text Editor Dark Mode */
+html.dark .ql-toolbar.ql-snow {
+  background: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+html.dark .ql-container.ql-snow {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .ql-snow .ql-stroke {
+  stroke: #cbd5e1 !important;
+}
+
+html.dark .ql-snow .ql-fill {
+  fill: #cbd5e1 !important;
+}
+
+html.dark .ql-snow .ql-picker {
+  color: #cbd5e1 !important;
+}
+
+html.dark .ql-snow .ql-picker-options {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+html.dark .ql-editor.ql-blank::before {
+  color: #64748b !important;
+}
+
+/* ============================================================================
+   MOBILE & TABLET RESPONSIVE OPTIMIZATION
+   ============================================================================ */
 @media (max-width: 1024px) {
   .ant-table-wrapper {
     width: 100%;

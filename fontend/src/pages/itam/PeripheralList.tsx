@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Table, Button, Input, Tag, Space, Popconfirm, message, Select, Tooltip, Modal, Radio } from 'antd';
 import { 
   ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, 
@@ -561,7 +561,7 @@ const PeripheralList = () => {
             />
           </div>
         </div>
-        <div ref={qrPrintAreaRef} className="max-h-[400px] overflow-y-auto p-3 border rounded grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        <div ref={qrPrintAreaRef} className="qr-print-area max-h-[400px] overflow-y-auto p-3 bg-white border rounded grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
           {qrAssetsToPrint.map((asset) => {
             const cleanBase = (qrBaseUrl || window.location.origin).replace(/\/+$/, '');
             const qrUrl = `${cleanBase}/qr/asset/${encodeURIComponent(asset.serialNumber || asset.name)}`;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   Layout, Menu, Button, Dropdown, Avatar, Badge, List, Popover, 
-  theme as antTheme, Switch, Drawer, type MenuProps, Tooltip, notification 
+  theme as antTheme, Drawer, type MenuProps, Tooltip, notification 
 } from 'antd'; // [UPDATE] Import thêm notification
 import { 
   MenuFoldOutlined, MenuUnfoldOutlined, 
@@ -9,7 +9,6 @@ import {
   ReadOutlined, BellOutlined,
   LogoutOutlined, FileTextOutlined,
   TeamOutlined, ApartmentOutlined, SafetyCertificateOutlined,
-  MoonOutlined, SunOutlined,
   UnorderedListOutlined,
   TagsOutlined,
   DatabaseOutlined,
@@ -29,6 +28,7 @@ import { useSocket } from '../contexts/SocketContext'; // [UPDATE] Import Socket
 import { useHasPermission } from '../hooks/useHasPermission';
 import { useBranding } from '../hooks/useBranding';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import ThemeToggle from '../components/ThemeToggle';
 import axiosClient from '../api/axiosClient';
 import useMediaQuery from '../hooks/useMediaQuery';
 
@@ -38,6 +38,7 @@ const { Header, Sider, Content } = Layout;
 interface SideMenuProps {
     collapsed: boolean;
     isMobile: boolean;
+    isDarkMode: boolean;
     locationPath: string;
     openKeys: string[]; 
     onOpenChange: (keys: string[]) => void;
@@ -45,12 +46,12 @@ interface SideMenuProps {
     onMenuClick: MenuProps['onClick'];
 }
 
-const SideMenu: React.FC<SideMenuProps> = ({ collapsed, isMobile, locationPath, openKeys, onOpenChange, menuItems, onMenuClick }) => {
+const SideMenu: React.FC<SideMenuProps> = ({ collapsed, isMobile, isDarkMode, locationPath, openKeys, onOpenChange, menuItems, onMenuClick }) => {
     const branding = useBranding();
     const shortMark = (branding.companyName || 'E').trim().charAt(0).toUpperCase();
     return (
     <>
-      <div className="h-16 flex items-center justify-center border-b border-gray-700/50 bg-[#001529] shadow-md relative overflow-hidden px-2">
+      <div className={`h-16 flex items-center justify-center border-b border-slate-700/50 ${isDarkMode ? 'bg-[#0f172a]' : 'bg-[#001529]'} shadow-md relative overflow-hidden px-2`}>
           <div className={`text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent transition-all duration-300 truncate ${collapsed && !isMobile ? 'opacity-0 scale-50' : 'opacity-100 scale-100'}`}>
               {branding.appTitle}
           </div>
@@ -158,7 +159,7 @@ const MainLayout: React.FC = () => {
   const [openKeys, setOpenKeys] = useState<string[]>([]);
 
   const { user, logout } = useAuth();
-  const { isDarkMode, toggleTheme } = useTheme();
+  const { isDarkMode } = useTheme();
   const { t, dateLocale } = useLanguage();
   const branding = useBranding();
   const { socket, isConnected } = useSocket(); // [UPDATE] Khởi tạo Socket
@@ -383,12 +384,13 @@ const MainLayout: React.FC = () => {
       {!isMobile && (
           <Sider 
             trigger={null} collapsible collapsed={collapsed} width={240}
-            style={{ background: isDarkMode ? '#111827' : '#001529' }}
-            className="shadow-xl z-20 border-r border-gray-800"
+            style={{ background: isDarkMode ? '#0f172a' : '#001529' }}
+            className="shadow-xl z-20 border-r border-slate-800/80"
           >
             <SideMenu 
                 collapsed={collapsed} 
                 isMobile={false} 
+                isDarkMode={isDarkMode}
                 locationPath={location.pathname} 
                 openKeys={openKeys}
                 onOpenChange={onOpenChange}
@@ -400,11 +402,12 @@ const MainLayout: React.FC = () => {
 
       <Drawer
         placement="left" onClose={() => setMobileMenuOpen(false)} open={mobileMenuOpen}
-        styles={{ body: { padding: 0, background: '#001529' } }} width={260} closable={false}
+        styles={{ body: { padding: 0, background: isDarkMode ? '#0f172a' : '#001529' } }} width={260} closable={false}
       >
          <SideMenu 
             collapsed={false} 
             isMobile={true} 
+            isDarkMode={isDarkMode}
             locationPath={location.pathname} 
             openKeys={openKeys}
             onOpenChange={onOpenChange}
@@ -416,20 +419,20 @@ const MainLayout: React.FC = () => {
       <Layout>
         <Header 
             style={{ 
-                background: isDarkMode ? 'rgba(31, 41, 55, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
-                borderBottom: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+                background: isDarkMode ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)', 
+                borderBottom: isDarkMode ? '1px solid #1e293b' : '1px solid #e2e8f0',
                 padding: '0 16px',
                 height: 64
             }} 
-            className="flex justify-between items-center sticky top-0 z-10 backdrop-blur-sm"
+            className="flex justify-between items-center sticky top-0 z-10 backdrop-blur-md"
         >
             <div className="flex items-center gap-2 md:gap-4 overflow-hidden">
-                <Tooltip title="Ứng dụng">
+                <Tooltip title={t('common.apps')}>
                     <Button 
                         type="text"
                         icon={<AppstoreOutlined style={{ fontSize: 22 }} />}
                         onClick={() => setAppLauncherOpen(true)}
-                        className={`flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full transition-all ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-600 hover:bg-gray-100 hover:text-indigo-600'}`}
+                        className={`flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full transition-all ${isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-gray-600 hover:bg-gray-100 hover:text-indigo-600'}`}
                     />
                 </Tooltip>
 
@@ -438,15 +441,15 @@ const MainLayout: React.FC = () => {
                     icon={collapsed || isMobile ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} 
                     onClick={() => isMobile ? setMobileMenuOpen(true) : setCollapsed(!collapsed)} 
                     style={{ fontSize: '18px' }}
-                    className={`flex-shrink-0 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}
+                    className={`flex-shrink-0 ${isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-gray-600'}`}
                 />
 
                 {!isMobile && (
                     <div className="flex flex-col justify-center h-full whitespace-nowrap">
-                        <span className={`text-sm md:text-base font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
+                        <span className={`text-sm md:text-base font-bold leading-tight ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                             {t('common.managementSystem')}
                         </span>
-                        <span className="text-[10px] md:text-xs text-gray-500 font-medium">{branding.appTitle}</span>
+                        <span className={`text-[10px] md:text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-gray-500'}`}>{branding.appTitle}</span>
                     </div>
                 )}
             </div>
@@ -454,27 +457,21 @@ const MainLayout: React.FC = () => {
             <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
                 <LanguageSwitcher compact={isMobile} dark={isDarkMode} />
 
-                <Switch 
-                    checkedChildren={<MoonOutlined />} 
-                    unCheckedChildren={<SunOutlined />} 
-                    checked={isDarkMode} 
-                    onChange={toggleTheme} 
-                    className="bg-gray-300" 
-                />
+                <ThemeToggle compact={isMobile} />
                 
                 <Popover content={notiContent} title={t('common.notifications')} trigger="click" onOpenChange={handleReadNoti} placement="bottomRight" overlayClassName="noti-popover">
                     <Badge count={unreadCount} size="small" className="cursor-pointer flex items-center">
-                        <div className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-gray-700 text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>
+                        <div className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-gray-100 text-gray-600'}`}>
                              <BellOutlined style={{ fontSize: 20 }} />
                         </div>
                     </Badge>
                 </Popover>
 
                 <Dropdown menu={userDropdown} trigger={['click']} placement="bottomRight">
-                    <div className={`flex items-center gap-2 md:gap-3 cursor-pointer p-1 md:p-1.5 pl-2 md:pl-3 pr-1 md:pr-2 rounded-full border transition-all ${isDarkMode ? 'border-gray-700 hover:bg-gray-800 bg-gray-800/50' : 'border-gray-200 hover:bg-white bg-white hover:shadow-sm'}`}>
+                    <div className={`flex items-center gap-2 md:gap-3 cursor-pointer p-1 md:p-1.5 pl-2 md:pl-3 pr-1 md:pr-2 rounded-full border transition-all ${isDarkMode ? 'border-slate-700 hover:bg-slate-800 bg-slate-800/60' : 'border-gray-200 hover:bg-white bg-white hover:shadow-sm'}`}>
                         <div className="hidden sm:flex flex-col items-end mr-1">
-                             <span className={`text-xs font-bold leading-none ${isDarkMode ? 'text-gray-200' : 'text-slate-700'}`}>{user?.fullName?.split(' ').pop()}</span>
-                             <span className="text-[10px] text-gray-400 leading-none mt-0.5">Admin</span>
+                             <span className={`text-xs font-bold leading-none ${isDarkMode ? 'text-slate-100' : 'text-slate-700'}`}>{user?.fullName?.split(' ').pop()}</span>
+                             <span className="text-[10px] text-slate-400 leading-none mt-0.5">Admin</span>
                         </div>
                         <Avatar 
                             style={{ backgroundColor: token.colorPrimary, verticalAlign: 'middle' }} 
@@ -495,7 +492,7 @@ const MainLayout: React.FC = () => {
                 height: isMobile ? 'calc(100vh - 64px - 16px)' : 'calc(100vh - 64px - 32px)'
             }}
         >
-            <div className={`h-full w-full rounded-xl overflow-hidden shadow-sm ${isDarkMode ? 'bg-[#1f2937]' : 'bg-white'} p-2 sm:p-4 md:p-6 overflow-y-auto`}>
+            <div className={`h-full w-full rounded-xl overflow-hidden shadow-sm ${isDarkMode ? 'bg-[#0f172a] border border-slate-800/80' : 'bg-white border border-slate-200/60'} p-2 sm:p-4 md:p-6 overflow-y-auto`}>
                 <Outlet />
             </div>
         </Content>

@@ -3,6 +3,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useBranding } from '../hooks/useBranding';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import ThemeToggle from '../components/ThemeToggle';
 import { Typography } from 'antd';
 import { ReconciliationOutlined } from '@ant-design/icons';
 
@@ -29,10 +30,12 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
   const rightColumnBg = isDarkMode ? 'bg-[#0f172a]' : 'bg-slate-100'; 
 
   // 2. Nền của Form: Giữ trắng nhưng Shadow đậm hơn để tách biệt với nền
-  const formCardBg = isDarkMode ? 'bg-slate-800/50' : 'bg-white';
+  const formCardBg = isDarkMode ? 'bg-slate-800/85 backdrop-blur-md' : 'bg-white';
   
   // 3. Đổ bóng: Tăng độ đậm của bóng để Form nổi lên, không bị hòa vào nền
-  const formCardShadow = isDarkMode ? '' : 'shadow-xl shadow-slate-300/60 border border-slate-200';
+  const formCardShadow = isDarkMode
+    ? 'shadow-2xl shadow-slate-950/70 border border-slate-700/70'
+    : 'shadow-xl shadow-slate-300/60 border border-slate-200';
   
   const titleColor = isDarkMode ? '#f8fafc' : '#334155'; // Màu chữ tiêu đề đậm hơn chút (Slate-700) cho dễ đọc
   const textColor = isDarkMode ? 'text-gray-400' : 'text-slate-500';
@@ -83,8 +86,9 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
 
       {/* --- CỘT PHẢI (Đã chỉnh sửa Container) --- */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center items-center p-6 sm:p-12 relative">
-        <div className="absolute top-4 right-4 z-20">
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
           <LanguageSwitcher dark={isDarkMode} />
+          <ThemeToggle />
         </div>
         
         {/* Container cho form */}

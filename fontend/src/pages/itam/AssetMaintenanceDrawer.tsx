@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import axiosClient from '../../api/axiosClient';
 import type { IAsset } from '../../types/itam.types';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useTheme } from '../../contexts/ThemeContext';
 
 interface Props {
     open: boolean;
@@ -20,6 +21,7 @@ interface Props {
 
 const AssetMaintenanceDrawer = ({ open, asset, onClose }: Props) => {
     const { tr, dateLocale } = useLanguage();
+    const { isDarkMode } = useTheme();
     const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(false);
     
@@ -176,7 +178,7 @@ const AssetMaintenanceDrawer = ({ open, asset, onClose }: Props) => {
             width="min(100vw, 850px)"
             open={open}
             onClose={onClose}
-            styles={{ body: { padding: '16px', background: '#f8fafc' }, header: { padding: '16px 20px' } }}
+            styles={{ body: { padding: '16px', background: isDarkMode ? '#0f172a' : '#f8fafc' }, header: { padding: '16px 20px' } }}
         >
             {isAdding ? (
                 <div className="bg-white p-4 sm:p-6 rounded-xl border border-gray-200 shadow-sm animate-fade-in">
