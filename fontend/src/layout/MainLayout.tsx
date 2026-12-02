@@ -24,9 +24,11 @@ import {
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useSocket } from '../contexts/SocketContext'; // [UPDATE] Import Socket Context
 import { useHasPermission } from '../hooks/useHasPermission';
 import { useBranding } from '../hooks/useBranding';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import axiosClient from '../api/axiosClient';
 import useMediaQuery from '../hooks/useMediaQuery';
 
@@ -78,6 +80,7 @@ interface AppLauncherProps {
 }
 
 const AppLauncher: React.FC<AppLauncherProps> = ({ isOpen, onClose, menuItems, onNavigate, isDarkMode }) => {
+    const { t } = useLanguage();
     if (!isOpen) return null;
 
     const flatApps: any[] = [];
@@ -114,7 +117,7 @@ const AppLauncher: React.FC<AppLauncherProps> = ({ isOpen, onClose, menuItems, o
     return (
         <div className={`fixed inset-0 z-50 transition-all duration-300 flex flex-col ${isDarkMode ? 'bg-gray-900/95' : 'bg-slate-100/95'} backdrop-blur-md`}>
             <div className="h-16 flex items-center justify-between px-6 border-b border-gray-200/10">
-                <span className={`text-2xl font-bold ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>Ứng dụng</span>
+                <span className={`text-2xl font-bold ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>{t('common.apps')}</span>
                 <Button 
                     type="text" 
                     icon={<CloseOutlined style={{ fontSize: 24 }} />} 
@@ -156,6 +159,7 @@ const MainLayout: React.FC = () => {
 
   const { user, logout } = useAuth();
   const { isDarkMode, toggleTheme } = useTheme();
+  const { t, dateLocale } = useLanguage();
   const branding = useBranding();
   const { socket, isConnected } = useSocket(); // [UPDATE] Khởi tạo Socket
   const { hasPermission } = useHasPermission(); 
@@ -237,7 +241,7 @@ const MainLayout: React.FC = () => {
 
             // 2. Hiển thị Popup góc phải màn hình
             notification.warning({
-                message: <span className="font-bold text-orange-600">{data.message || 'Thay đổi phần cứng'}</span>,
+                message: <span className="font-bold text-orange-600">{data.message || t('common.hardwareChange')}</span>,
                 description: (
                     <div className="text-xs text-gray-600 mt-1">
                         {Array.isArray(data.details) ? (
@@ -280,32 +284,32 @@ const MainLayout: React.FC = () => {
     const items: MenuProps['items'] = [];
 
     if (user?.roleId !== 'ROLE-USER') {
-      items.push({ key: '/', icon: <DashboardOutlined />, label: 'Tổng quan' });
+      items.push({ key: '/', icon: <DashboardOutlined />, label: t('nav.overview') });
     }
 
     items.push({ 
-        key: 'grp-posts', icon: <ReadOutlined />, label: 'Bảng tin',
+        key: 'grp-posts', icon: <ReadOutlined />, label: t('nav.news'),
         children: [
-            { key: '/posts', label: 'Tất cả tin tức' }, 
+            { key: '/posts', label: t('nav.allNews') }, 
             ...dynamicMenus.map(m => ({ key: `/posts?menuId=${m.id}`, label: m.title, icon: <FileTextOutlined /> }))
         ]
     });
     
     if (hasPermission('USER_VIEW')) {
-      items.push({ key: '/admin/users', icon: <TeamOutlined />, label: 'Nhân sự' });
+      items.push({ key: '/admin/users', icon: <TeamOutlined />, label: t('nav.users') });
     }
 
     const canSeeAssets = hasPermission('ITAM_ASSET_VIEW') || user?.roleId === 'ROLE-ADMIN' || user?.roleId === 'IT_MANAGER';
     if (canSeeAssets) {
         items.push({
-            key: 'grp-itam', icon: <DesktopOutlined />, label: 'Quản lý thiết bị (IT)',
+            key: 'grp-itam', icon: <DesktopOutlined />, label: t('nav.itam'),
             children: [
-                { key: '/itam/dashboard', label: 'Dashboard IT', icon: <BarChartOutlined /> }, 
-                { key: '/itam', label: 'Máy tính & Server', icon: <DatabaseOutlined /> }, 
-                { key: '/itam/software-inventory', label: 'Phần mềm & Bản quyền', icon: <AppstoreOutlined /> },
-                { key: '/itam/network-scan', label: 'Quét mạng (Scan)', icon: <RadarChartOutlined /> },
+                { key: '/itam/dashboard', label: t('nav.itamDashboard'), icon: <BarChartOutlined /> }, 
+                { key: '/itam', label: t('nav.itamAssets'), icon: <DatabaseOutlined /> }, 
+                { key: '/itam/software-inventory', label: t('nav.itamSoftware'), icon: <AppstoreOutlined /> },
+                { key: '/itam/network-scan', label: t('nav.itamNetwork'), icon: <RadarChartOutlined /> },
                 ...(hasPermission('ITAM_ASSET_CREATE') ? [
-                    { key: '/itam/peripherals', label: 'Thiết bị ngoại vi', icon: <TagsOutlined /> },
+                    { key: '/itam/peripherals', label: t('nav.itamPeripherals'), icon: <TagsOutlined /> },
                 ] : [])
             ]
         });
@@ -314,18 +318,18 @@ const MainLayout: React.FC = () => {
     const canSeeSystem = hasPermission('DEPT_VIEW') || hasPermission('ROLE_VIEW') || hasPermission('MENU_VIEW') || hasPermission('WORKFLOW_VIEW') || user?.roleId === 'ROLE-ADMIN';
     if (canSeeSystem) {
       items.push({ 
-          key: 'grp-system', label: 'Hệ thống', icon: <ApartmentOutlined />,
+          key: 'grp-system', label: t('nav.system'), icon: <ApartmentOutlined />,
           children: [
-              ...(hasPermission('DEPT_VIEW') ? [{ key: '/admin/departments', label: 'Phòng ban' }] : []),
-              ...(hasPermission('ROLE_VIEW') ? [{ key: '/admin/roles', icon: <SafetyCertificateOutlined />, label: 'Phân quyền' }] : []),
-              ...(user?.roleId === 'ROLE-ADMIN' ? [{ key: '/admin/menus', icon: <UnorderedListOutlined />, label: 'Cấu hình Menu' }] : []),
-              ...((user?.roleId === 'ROLE-ADMIN' || hasPermission('WORKFLOW_VIEW')) ? [{ key: '/admin/workflows', icon: <NodeIndexOutlined />, label: 'Cấu hình Quy trình' }] : []),
+              ...(hasPermission('DEPT_VIEW') ? [{ key: '/admin/departments', label: t('nav.departments') }] : []),
+              ...(hasPermission('ROLE_VIEW') ? [{ key: '/admin/roles', icon: <SafetyCertificateOutlined />, label: t('nav.roles') }] : []),
+              ...(user?.roleId === 'ROLE-ADMIN' ? [{ key: '/admin/menus', icon: <UnorderedListOutlined />, label: t('nav.menus') }] : []),
+              ...((user?.roleId === 'ROLE-ADMIN' || hasPermission('WORKFLOW_VIEW')) ? [{ key: '/admin/workflows', icon: <NodeIndexOutlined />, label: t('nav.workflows') }] : []),
           ]
       });
     }
 
     return items;
-  }, [user, dynamicMenus, hasPermission]);
+  }, [user, dynamicMenus, hasPermission, t]);
 
   const handleMenuClick: MenuProps['onClick'] = (e) => {
       navigate(e.key);
@@ -347,13 +351,13 @@ const MainLayout: React.FC = () => {
                       description={
                         <div>
                             <div className="text-xs text-slate-500 line-clamp-2">{item.message}</div>
-                            <div className="text-[10px] text-slate-400 mt-1">{new Date(item.createdAt).toLocaleString()}</div>
+                            <div className="text-[10px] text-slate-400 mt-1">{new Date(item.createdAt).toLocaleString(dateLocale)}</div>
                         </div>
                       }
                   />
               </List.Item>
           )} />
-          {notifications.length === 0 && <div className="p-8 text-center text-gray-400 flex flex-col items-center"><BellOutlined className="text-2xl mb-2 opacity-30"/>Không có thông báo mới</div>}
+          {notifications.length === 0 && <div className="p-8 text-center text-gray-400 flex flex-col items-center"><BellOutlined className="text-2xl mb-2 opacity-30"/>{t('common.noNotifications')}</div>}
       </div>
   );
 
@@ -361,8 +365,8 @@ const MainLayout: React.FC = () => {
     items: [
         { key: 'info', label: <div className="px-2 py-1"><div className="font-bold text-base">{user?.fullName}</div><div className="text-xs text-gray-500">@{(user as any)?.username}</div></div>, disabled: true },
         { type: 'divider' },
-        { key: 'profile', icon: <UserOutlined />, label: 'Hồ sơ cá nhân', onClick: () => navigate('/profile') },
-        { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: logout },
+        { key: 'profile', icon: <UserOutlined />, label: t('common.profile'), onClick: () => navigate('/profile') },
+        { key: 'logout', icon: <LogoutOutlined />, label: t('common.logout'), danger: true, onClick: logout },
     ]
   };
 
@@ -440,14 +444,16 @@ const MainLayout: React.FC = () => {
                 {!isMobile && (
                     <div className="flex flex-col justify-center h-full whitespace-nowrap">
                         <span className={`text-sm md:text-base font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
-                            HỆ THỐNG QUẢN TRỊ
+                            {t('common.managementSystem')}
                         </span>
                         <span className="text-[10px] md:text-xs text-gray-500 font-medium">{branding.appTitle}</span>
                     </div>
                 )}
             </div>
             
-            <div className="flex items-center gap-2 md:gap-4 flex-shrink-0">
+            <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
+                <LanguageSwitcher compact={isMobile} dark={isDarkMode} />
+
                 <Switch 
                     checkedChildren={<MoonOutlined />} 
                     unCheckedChildren={<SunOutlined />} 
@@ -456,7 +462,7 @@ const MainLayout: React.FC = () => {
                     className="bg-gray-300" 
                 />
                 
-                <Popover content={notiContent} title="Thông báo" trigger="click" onOpenChange={handleReadNoti} placement="bottomRight" overlayClassName="noti-popover">
+                <Popover content={notiContent} title={t('common.notifications')} trigger="click" onOpenChange={handleReadNoti} placement="bottomRight" overlayClassName="noti-popover">
                     <Badge count={unreadCount} size="small" className="cursor-pointer flex items-center">
                         <div className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-gray-700 text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>
                              <BellOutlined style={{ fontSize: 20 }} />

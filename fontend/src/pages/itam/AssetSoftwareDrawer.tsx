@@ -4,6 +4,7 @@ import { SearchOutlined, ReloadOutlined, DesktopOutlined, FileExcelOutlined } fr
 import * as XLSX from 'xlsx';
 import { assetService } from '../../services/assetService';
 import type { IAsset, IInstalledSoftware } from '../../types/itam.types';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface AssetSoftwareDrawerProps {
   open: boolean;
@@ -12,6 +13,7 @@ interface AssetSoftwareDrawerProps {
 }
 
 const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose, asset }) => {
+  const { tr, dateLocale } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [softwareList, setSoftwareList] = useState<IInstalledSoftware[]>([]);
   const [searchText, setSearchText] = useState('');
@@ -46,17 +48,17 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
 
   const handleExportExcel = () => {
     if (filteredData.length === 0) {
-      message.warning("Không có dữ liệu phần mềm để xuất");
+      message.warning(tr('Không có dữ liệu phần mềm để xuất', 'No software data to export', '出力するソフトウェアデータがありません'));
       return;
     }
 
     const rows = filteredData.map((sw, idx) => ({
-      "STT": idx + 1,
-      "Thiết Bị (Hostname)": asset?.name || "",
-      "Tên Phần Mềm": sw.name,
-      "Phiên Bản (Version)": sw.version || "-",
-      "Nhà Phát Hành": sw.publisher || "-",
-      "Ngày Ghi Nhận": sw.installDate ? new Date(sw.installDate).toLocaleDateString('vi-VN') : "-",
+      [tr('STT', 'No.', 'No.')]: idx + 1,
+      [tr('Thiết Bị (Hostname)', 'Device (Hostname)', '端末（ホスト名）')]: asset?.name || "",
+      [tr('Tên Phần Mềm', 'Software Name', 'ソフトウェア名')]: sw.name,
+      [tr('Phiên Bản (Version)', 'Version', 'バージョン')]: sw.version || "-",
+      [tr('Nhà Phát Hành', 'Publisher', '発行元')]: sw.publisher || "-",
+      [tr('Ngày Ghi Nhận', 'Recorded Date', '記録日')]: sw.installDate ? new Date(sw.installDate).toLocaleDateString(dateLocale) : "-",
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -72,25 +74,25 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
     XLSX.utils.book_append_sheet(wb, ws, "Phan_Mem_May");
     const dateStr = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(wb, `PhanMem_${asset?.name || 'Asset'}_${dateStr}.xlsx`);
-    message.success("Đã xuất danh sách phần mềm ra Excel!");
+    message.success(tr('Đã xuất danh sách phần mềm ra Excel!', 'Exported software list to Excel!', 'ソフトウェア一覧をExcelに出力しました。'));
   };
 
   const columns = [
     {
-      title: 'Tên ứng dụng',
+      title: tr('Tên ứng dụng', 'Application Name', 'アプリケーション名'),
       dataIndex: 'name',
       key: 'name',
       render: (text: string) => <span className="font-semibold text-blue-800">{text}</span>
     },
     {
-      title: 'Phiên bản',
+      title: tr('Phiên bản', 'Version', 'バージョン'),
       dataIndex: 'version',
       key: 'version',
       width: 120,
       render: (ver: string) => ver ? <Tag color="geekblue" className="m-0 font-mono text-xs">{ver}</Tag> : '-'
     },
     {
-      title: 'Nhà phát hành',
+      title: tr('Nhà phát hành', 'Publisher', '発行元'),
       dataIndex: 'publisher',
       key: 'publisher',
       width: 160,
@@ -103,12 +105,12 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
       title={
         <div className="flex flex-col">
            <div className="flex items-center gap-2 text-gray-700">
-              <DesktopOutlined /> Phần mềm đã cài đặt
+              <DesktopOutlined /> {tr('Phần mềm đã cài đặt', 'Installed Software', 'インストール済みソフトウェア')}
            </div>
            <div className="text-xs sm:text-sm font-normal text-gray-500 mt-1">
-              Thiết bị: <span className="font-bold text-blue-600">{asset?.name}</span> 
+              {tr('Thiết bị:', 'Device:', '端末:')} <span className="font-bold text-blue-600">{asset?.name}</span> 
               <span className="mx-2">|</span> 
-              Tổng: <span className="font-bold text-green-600">{softwareList.length}</span> ứng dụng
+              {tr('Tổng:', 'Total:', '合計:')} <span className="font-bold text-green-600">{softwareList.length}</span> {tr('ứng dụng', 'applications', '件')}
            </div>
         </div>
       }
@@ -126,9 +128,9 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
             disabled={filteredData.length === 0}
             className="bg-green-600 hover:!bg-green-500 border-none"
           >
-            Xuất Excel
+            {tr('Xuất Excel', 'Export Excel', 'Excel出力')}
           </Button>
-          <Tooltip title="Tải lại danh sách">
+          <Tooltip title={tr('Tải lại danh sách', 'Reload list', '一覧を再読み込み')}>
             <Button type="text" icon={<ReloadOutlined />} onClick={() => asset?.id && fetchSoftwareDetails(asset.id)} />
           </Tooltip>
         </Space>
@@ -137,7 +139,7 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
       <div className="mb-4">
         <Input 
             prefix={<SearchOutlined className="text-gray-400" />} 
-            placeholder="Tìm kiếm tên ứng dụng, nhà phát hành..." 
+            placeholder={tr('Tìm kiếm tên ứng dụng, nhà phát hành...', 'Search application name or publisher...', 'アプリケーション名・発行元で検索...')} 
             value={searchText}
             onChange={e => setSearchText(e.target.value)}
             allowClear
@@ -153,7 +155,7 @@ const AssetSoftwareDrawer: React.FC<AssetSoftwareDrawerProps> = ({ open, onClose
             pagination={{ pageSize: 12, size: 'small' }}
             size="small"
             bordered
-            locale={{ emptyText: <Empty description="Chưa có dữ liệu phần mềm" /> }}
+            locale={{ emptyText: <Empty description={tr('Chưa có dữ liệu phần mềm', 'No software data available', 'ソフトウェアデータがありません')} /> }}
         />
       </Spin>
     </Drawer>

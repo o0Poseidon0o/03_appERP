@@ -3,6 +3,7 @@ import { Form, Input, Button, message, Alert } from 'antd';
 import { MailOutlined, ArrowLeftOutlined, NumberOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import { useLanguage } from '../contexts/LanguageContext';
 import AuthLayout from '../layout/AuthLayout';
 
 // Định nghĩa kiểu dữ liệu cho form values
@@ -14,6 +15,7 @@ const ForgotPasswordPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   // Thay 'any' bằng interface đã định nghĩa
   const onFinish = async (values: ForgotPasswordFormValues) => {
@@ -24,11 +26,11 @@ const ForgotPasswordPage: React.FC = () => {
       });
 
       setIsSuccess(true);
-      message.success('Đã gửi mật khẩu tạm thời thành công!');
+      message.success(t('auth.tempPassSentSuccess'));
     } catch (error: unknown) { // Dùng unknown thay vì any để an toàn hơn
       // Ép kiểu error để lấy message
       const err = error as { response?: { data?: { message?: string } } };
-      const msg = err.response?.data?.message || 'Có lỗi xảy ra, vui lòng thử lại.';
+      const msg = err.response?.data?.message || t('auth.genericError');
       message.error(msg);
     } finally {
       setLoading(false);
@@ -38,16 +40,16 @@ const ForgotPasswordPage: React.FC = () => {
   if (isSuccess) {
     return (
       <AuthLayout 
-        title="Kiểm tra email của bạn" 
-        subtitle="Chúng tôi đã gửi mật khẩu tạm thời đến email đăng ký."
+        title={t('auth.checkEmailTitle')} 
+        subtitle={t('auth.checkEmailSubtitle')}
       >
         <div className="text-center">
             <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
                  <MailOutlined className="text-3xl text-green-600" />
             </div>
             <Alert 
-                message="Email đã được gửi!" 
-                description="Vui lòng kiểm tra hộp thư (bao gồm cả thư mục Spam). Dùng mật khẩu tạm đó để đăng nhập lại."
+                message={t('auth.emailSentTitle')} 
+                description={t('auth.emailSentDesc')}
                 type="success" 
                 showIcon 
                 className="mb-6 text-left"
@@ -59,7 +61,7 @@ const ForgotPasswordPage: React.FC = () => {
                 onClick={() => navigate('/login')}
                 className="h-12"
             >
-                Quay lại trang Đăng nhập
+                {t('auth.backToLogin')}
             </Button>
         </div>
       </AuthLayout>
@@ -68,8 +70,8 @@ const ForgotPasswordPage: React.FC = () => {
 
   return (
     <AuthLayout 
-      title="Khôi phục mật khẩu" 
-      subtitle="Nhập mã nhân viên của bạn để nhận mật khẩu tạm thời."
+      title={t('auth.recoverTitle')} 
+      subtitle={t('auth.recoverSubtitle')}
     >
         <Form 
             name="forgot-password" 
@@ -78,13 +80,13 @@ const ForgotPasswordPage: React.FC = () => {
             size="large"
         >
           <Form.Item
-            label="Mã nhân viên"
+            label={t('auth.employeeId')}
             name="userId"
-            rules={[{ required: true, message: 'Vui lòng nhập mã nhân viên!' }]}
+            rules={[{ required: true, message: t('auth.employeeIdRequired') }]}
           >
             <Input 
                 prefix={<NumberOutlined className="text-gray-400 mr-2" />} 
-                placeholder="VD: NV001" 
+                placeholder={t('auth.employeeIdPlaceholder')} 
                 className="py-3 rounded-lg"
             />
           </Form.Item>
@@ -97,13 +99,13 @@ const ForgotPasswordPage: React.FC = () => {
                 block 
                 className="h-12 font-semibold bg-indigo-600 hover:bg-indigo-500 shadow-md border-none rounded-lg"
             >
-              Gửi yêu cầu
+              {t('auth.sendRequest')}
             </Button>
           </Form.Item>
 
           <div className="text-center mt-4">
             <Link to="/login" className="flex items-center justify-center gap-2 text-gray-500 hover:text-indigo-600 transition-colors">
-                <ArrowLeftOutlined /> Quay lại đăng nhập
+                <ArrowLeftOutlined /> {t('auth.backToLogin')}
             </Link>
           </div>
         </Form>

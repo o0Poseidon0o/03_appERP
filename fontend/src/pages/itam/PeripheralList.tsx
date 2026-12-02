@@ -17,8 +17,10 @@ import QRScannerModal from '../warehouse/QRScannerModal';
 
 import { useHasPermission } from '../../hooks/useHasPermission';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 const PeripheralList = () => {
+  const { tr } = useLanguage();
   const [data, setData] = useState<IAsset[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -70,7 +72,7 @@ const PeripheralList = () => {
       setQrPrintModalOpen(true);
       return;
     }
-    message.warning('Chưa có thiết bị nào để in tem QR!');
+    message.warning(tr('Chưa có thiết bị nào để in tem QR!', 'No devices available to print QR labels!', 'QRラベルを印刷する機器がありません。'));
   };
 
   const handleExportPtouchPeripheral = () => {
@@ -89,14 +91,14 @@ const PeripheralList = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Data_In_Nhan_24mm');
     XLSX.writeFile(wb, `Data_In_Nhan_Ngoai_Vi_24mm_Ptouch.xlsx`);
-    message.success('Đã xuất file Excel nạp vào P-touch Editor!');
+    message.success(tr('Đã xuất file Excel nạp vào P-touch Editor!', 'Exported Excel file for P-touch Editor!', 'P-touch Editor用のExcelファイルを出力しました。'));
   };
 
   const handleExecutePrintQR = () => {
     if (!qrPrintAreaRef.current) return;
     const printWindow = window.open('', '_blank', 'width=850,height=650');
     if (!printWindow) {
-      message.error('Trình duyệt đã chặn Pop-up. Vui lòng cho phép Pop-up để in tem.');
+      message.error(tr('Trình duyệt đã chặn Pop-up. Vui lòng cho phép Pop-up để in tem.', 'Browser blocked the pop-up. Please allow pop-ups to print labels.', 'ブラウザーによりポップアップがブロックされました。ラベルを印刷するにはポップアップを許可してください。'));
       return;
     }
 
@@ -164,7 +166,7 @@ const PeripheralList = () => {
 
     printWindow.document.write(`
       <html>
-        <head><title>In Tem QR Ngoại Vi</title><style>${pageCss}</style></head>
+        <head><title>${tr('In Tem QR Ngoại Vi', 'Print Peripheral QR Labels', '周辺機器QRラベル印刷')}</title><style>${pageCss}</style></head>
         <body>
           ${bodyHtml}
           <script>
@@ -214,7 +216,7 @@ const PeripheralList = () => {
       
     } catch (error) {
       console.error("Lỗi tải danh sách thiết bị:", error);
-      message.error("Lỗi khi tải dữ liệu thiết bị!");
+      message.error(tr('Lỗi khi tải dữ liệu thiết bị!', 'Failed to load device data!', '機器データの読み込みに失敗しました。'));
     } finally {
       setLoading(false);
     }
@@ -228,10 +230,10 @@ const PeripheralList = () => {
   const handleDelete = async (id: string) => {
       try {
           await assetService.delete(id);
-          message.success("Đã xóa thiết bị");
+          message.success(tr('Đã xóa thiết bị', 'Device deleted', '機器を削除しました'));
           fetchData(pagination.current);
       } catch (err: any) {
-          message.error(err.response?.data?.message || "Không thể xóa");
+          message.error(err.response?.data?.message || tr('Không thể xóa', 'Unable to delete', '削除できませんでした'));
       }
   }
 
@@ -252,29 +254,29 @@ const PeripheralList = () => {
           } as any);
           const allItems: IAsset[] = res.data?.data || [];
           if (!allItems.length) {
-              message.warning('Không có dữ liệu thiết bị ngoại vi để xuất!');
+              message.warning(tr('Không có dữ liệu thiết bị ngoại vi để xuất!', 'No peripheral data to export!', '出力する周辺機器データがありません。'));
               return;
           }
           const statusMap: Record<string, string> = {
-              NEW: 'Mới',
-              IN_USE: 'Đang dùng',
-              BROKEN: 'Hỏng',
-              REPAIR: 'Sửa chữa',
-              DISPOSED: 'Thanh lý'
+              NEW: tr('Mới', 'New', '新規'),
+              IN_USE: tr('Đang dùng', 'In Use', '使用中'),
+              BROKEN: tr('Hỏng', 'Broken', '故障'),
+              REPAIR: tr('Sửa chữa', 'Under Repair', '修理中'),
+              DISPOSED: tr('Thanh lý', 'Disposed', '廃棄済み')
           };
           const rows = allItems.map((item, idx) => ({
-              'STT': idx + 1,
-              'Loại thiết bị': item.type?.name || 'Khác',
-              'Tên thiết bị': item.name || '',
-              'Hãng sản xuất': item.manufacturer || '',
-              'Model': item.modelName || '',
-              'Serial Number': item.serialNumber || '',
-              'Gắn vào máy (Máy mẹ)': item.parent?.name || 'Chưa gắn (Kho)',
-              'Nhà máy': item.factory?.name || '',
-              'Phòng ban': item.department?.name || '',
-              'Người sử dụng': item.users?.map((u: any) => u.fullName).join(', ') || '',
-              'Trạng thái': statusMap[item.status] || item.status,
-              'Cập nhật lần cuối': item.updatedAt ? dayjs(item.updatedAt).format('DD/MM/YYYY HH:mm') : ''
+              [tr('STT', 'No.', 'No.')]: idx + 1,
+              [tr('Loại thiết bị', 'Device Type', '機器種別')]: item.type?.name || tr('Khác', 'Other', 'その他'),
+              [tr('Tên thiết bị', 'Device Name', '機器名')]: item.name || '',
+              [tr('Hãng sản xuất', 'Manufacturer', 'メーカー')]: item.manufacturer || '',
+              [tr('Model', 'Model', 'モデル')]: item.modelName || '',
+              [tr('Serial Number', 'Serial Number', 'シリアル番号')]: item.serialNumber || '',
+              [tr('Gắn vào máy (Máy mẹ)', 'Attached to (Parent PC)', '接続先（親端末）')]: item.parent?.name || tr('Chưa gắn (Kho)', 'Unassigned (Stock)', '未割当（在庫）'),
+              [tr('Nhà máy', 'Factory', '工場')]: item.factory?.name || '',
+              [tr('Phòng ban', 'Department', '部署')]: item.department?.name || '',
+              [tr('Người sử dụng', 'Assigned User', '使用者')]: item.users?.map((u: any) => u.fullName).join(', ') || '',
+              [tr('Trạng thái', 'Status', 'ステータス')]: statusMap[item.status] || item.status,
+              [tr('Cập nhật lần cuối', 'Last Updated', '最終更新日時')]: item.updatedAt ? dayjs(item.updatedAt).format('DD/MM/YYYY HH:mm') : ''
           }));
           const ws = XLSX.utils.json_to_sheet(rows);
           ws['!cols'] = [
@@ -294,10 +296,10 @@ const PeripheralList = () => {
           const wb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(wb, ws, 'Thiet_Bi_Ngoai_Vi');
           XLSX.writeFile(wb, `Bao_Cao_Thiet_Bi_Ngoai_Vi_${dayjs().format('DDMMYYYY_HHmm')}.xlsx`);
-          message.success(`Đã xuất ${allItems.length} thiết bị ngoại vi ra file Excel!`);
+          message.success(tr(`Đã xuất ${allItems.length} thiết bị ngoại vi ra file Excel!`, `Exported ${allItems.length} peripherals to Excel!`, `周辺機器 ${allItems.length} 件をExcelに出力しました。`));
       } catch (error) {
           console.error(error);
-          message.error('Lỗi khi xuất file Excel!');
+          message.error(tr('Lỗi khi xuất file Excel!', 'Failed to export Excel file!', 'Excelファイルの出力に失敗しました。'));
       } finally {
           setExporting(false);
       }
@@ -305,14 +307,14 @@ const PeripheralList = () => {
 
   const columns: ColumnsType<IAsset> = [
     {
-      title: 'Loại',
+      title: tr('Loại', 'Type', '種別'),
       dataIndex: ['type', 'name'],
       key: 'type',
       width: 150,
-      render: (text) => <Tag color="blue">{text || 'Khác'}</Tag>
+      render: (text) => <Tag color="blue">{text || tr('Khác', 'Other', 'その他')}</Tag>
     },
     {
-      title: 'Tên thiết bị / Model',
+      title: tr('Tên thiết bị / Model', 'Device Name / Model', '機器名 / モデル'),
       key: 'info',
       render: (_, record) => (
         <Space direction="vertical" size={0}>
@@ -322,23 +324,23 @@ const PeripheralList = () => {
       )
     },
     {
-        title: 'Serial Number',
+        title: tr('Serial Number', 'Serial Number', 'シリアル番号'),
         dataIndex: 'serialNumber',
         key: 'serial',
         render: (text) => text ? <span className="font-mono text-gray-600"><QrcodeOutlined className="mr-1"/>{text}</span> : '-'
     },
     {
-      title: 'Gắn vào (Máy mẹ)',
+      title: tr('Gắn vào (Máy mẹ)', 'Attached To (Parent)', '接続先（親端末）'),
       key: 'parent',
       width: 200,
       render: (_, record) => record.parent ? (
           <div className="text-blue-600 font-semibold cursor-pointer">
              <LinkOutlined className="mr-1"/>{record.parent.name}
           </div>
-      ) : <span className="text-gray-400 italic">Chưa gắn (Kho)</span>
+      ) : <span className="text-gray-400 italic">{tr('Chưa gắn (Kho)', 'Unassigned (Stock)', '未割当（在庫）')}</span>
     },
     {
-      title: 'Vị trí',
+      title: tr('Vị trí', 'Location', '設置場所'),
       key: 'location',
       render: (_, record) => (
           <div className="text-xs">
@@ -348,26 +350,32 @@ const PeripheralList = () => {
       )
     },
     {
-      title: 'Trạng thái',
+      title: tr('Trạng thái', 'Status', 'ステータス'),
       key: 'status',
       width: 120,
       align: 'center',
       render: (_, record) => {
          const colors: Record<string, string> = { NEW: 'green', IN_USE: 'blue', BROKEN: 'red', REPAIR: 'orange', DISPOSED: 'default' };
-         const textMap: Record<string, string> = { NEW: 'Mới', IN_USE: 'Đang dùng', BROKEN: 'Hỏng', REPAIR: 'Sửa chữa', DISPOSED: 'Thanh lý' };
+         const textMap: Record<string, string> = {
+           NEW: tr('Mới', 'New', '新規'),
+           IN_USE: tr('Đang dùng', 'In Use', '使用中'),
+           BROKEN: tr('Hỏng', 'Broken', '故障'),
+           REPAIR: tr('Sửa chữa', 'Under Repair', '修理中'),
+           DISPOSED: tr('Thanh lý', 'Disposed', '廃棄済み')
+         };
          const statusText = textMap[record.status] || record.status;
          return <Tag color={colors[record.status] || 'default'}>{statusText}</Tag>
       }
     },
     {
-      title: 'Action',
+      title: tr('Thao tác', 'Actions', '操作'),
       key: 'action',
       width: 120, 
       fixed: isCompactScreen ? undefined : 'right',
       align: 'center',
       render: (_, record) => (
         <Space size="small">
-          <Tooltip title="In tem QR">
+          <Tooltip title={tr('In tem QR', 'Print QR Label', 'QRラベル印刷')}>
               <Button
                 size="small"
                 type="text"
@@ -377,7 +385,7 @@ const PeripheralList = () => {
               />
           </Tooltip>
           {hasPermission('ITAM_MAINTENANCE') && (
-              <Tooltip title="Lịch sử Bảo trì / Thay thế">
+              <Tooltip title={tr('Lịch sử Bảo trì / Thay thế', 'Maintenance / Replacement History', '保守・交換履歴')}>
                   <Button 
                       size="small" 
                       type={record.status === 'REPAIR' ? 'primary' : 'dashed'} 
@@ -390,7 +398,7 @@ const PeripheralList = () => {
           )}
 
           {hasPermission('ITAM_ASSET_UPDATE') && (
-              <Tooltip title="Chỉnh sửa">
+              <Tooltip title={tr('Chỉnh sửa', 'Edit', '編集')}>
                   <Button 
                     size="small" type="text" className="text-blue-600" icon={<EditOutlined />} 
                     onClick={() => { setEditingItem(record); setIsModalOpen(true); }} 
@@ -399,7 +407,7 @@ const PeripheralList = () => {
           )}
           
           {hasPermission('ITAM_ASSET_DELETE') && (
-              <Popconfirm title="Xóa thiết bị này?" onConfirm={() => handleDelete(record.id)}>
+              <Popconfirm title={tr('Xóa thiết bị này?', 'Delete this device?', 'この機器を削除しますか？')} onConfirm={() => handleDelete(record.id)}>
                  <Button size="small" type="text" danger icon={<DeleteOutlined />} />
               </Popconfirm>
           )}
@@ -413,13 +421,13 @@ const PeripheralList = () => {
       <div className="flex flex-col sm:flex-row justify-between mb-4 gap-3">
          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Input.Search 
-                placeholder="Tìm tên, serial..." 
+                placeholder={tr('Tìm tên, serial...', 'Search name, serial...', '機器名・シリアル番号で検索...')} 
                 onSearch={val => setSearchText(val)} 
                 className="w-full sm:w-64"
                 allowClear 
             />
             <Select 
-                placeholder="Lọc theo loại"
+                placeholder={tr('Lọc theo loại', 'Filter by type', '種別で絞り込み')}
                 className="w-full sm:w-44"
                 allowClear
                 onChange={(val) => setSelectedType(val)}
@@ -437,14 +445,14 @@ const PeripheralList = () => {
                 onClick={() => setQrScannerOpen(true)}
                 className="text-indigo-600 border-indigo-200 hover:bg-indigo-50"
              >
-                Quét QR
+                {tr('Quét QR', 'Scan QR', 'QRスキャン')}
              </Button>
              <Button
                 icon={<PrinterOutlined />}
                 onClick={() => handleOpenBatchPrintQR()}
                 className="text-purple-600 border-purple-200 hover:bg-purple-50"
              >
-                In tem QR {selectedRowKeys.length > 0 ? `(${selectedRowKeys.length})` : ''}
+                {tr('In tem QR', 'Print QR Labels', 'QRラベル印刷')} {selectedRowKeys.length > 0 ? `(${selectedRowKeys.length})` : ''}
              </Button>
              <Button 
                 icon={<FileExcelOutlined />} 
@@ -452,11 +460,11 @@ const PeripheralList = () => {
                 onClick={handleExportExcel}
                 className="bg-green-600 text-white hover:!bg-green-700 hover:!text-white border-none"
              >
-                Xuất Excel
+                {tr('Xuất Excel', 'Export Excel', 'Excel出力')}
              </Button>
              {hasPermission('ITAM_ASSET_CREATE') && (
                  <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); setIsModalOpen(true); }}>
-                    Thêm ngoại vi
+                    {tr('Thêm ngoại vi', 'Add Peripheral', '周辺機器を追加')}
                  </Button>
              )}
          </div>
@@ -478,7 +486,7 @@ const PeripheralList = () => {
          pagination={{
              ...pagination,
              showSizeChanger: true,
-             showTotal: (total) => `Tổng ${total} thiết bị`
+             showTotal: (total) => tr(`Tổng ${total} thiết bị`, `Total ${total} devices`, `全 ${total} 件`)
          }}
       />
 
@@ -509,42 +517,42 @@ const PeripheralList = () => {
             code = decodeURIComponent(qrRouteMatch[1]).trim();
           }
           setSearchText(code);
-          message.success(`Đã quét mã: ${code}`);
+          message.success(tr(`Đã quét mã: ${code}`, `Scanned code: ${code}`, `コードを読み取りました: ${code}`));
         }}
       />
 
       <Modal
-        title={`In tem QR Thiết bị Ngoại vi (${qrAssetsToPrint.length} thiết bị)`}
+        title={tr(`In tem QR Thiết bị Ngoại vi (${qrAssetsToPrint.length} thiết bị)`, `Print Peripheral QR Labels (${qrAssetsToPrint.length} devices)`, `周辺機器QRラベル印刷（${qrAssetsToPrint.length}件）`)}
         open={qrPrintModalOpen}
         onCancel={() => setQrPrintModalOpen(false)}
         width={820}
         footer={[
-          <Button key="close" onClick={() => setQrPrintModalOpen(false)}>Đóng</Button>,
+          <Button key="close" onClick={() => setQrPrintModalOpen(false)}>{tr('Đóng', 'Close', '閉じる')}</Button>,
           <Button
             key="ptouch"
             icon={<FileExcelOutlined />}
             onClick={handleExportPtouchPeripheral}
             className="text-emerald-700 border-emerald-300 bg-emerald-50"
           >
-            Xuất file cho P-touch Editor (.xlsx)
+            {tr('Xuất file cho P-touch Editor (.xlsx)', 'Export for P-touch Editor (.xlsx)', 'P-touch Editor用ファイル出力 (.xlsx)')}
           </Button>,
           <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={handleExecutePrintQR}>
-            In {qrAssetsToPrint.length} Tem Ngay
+            {tr(`In ${qrAssetsToPrint.length} Tem Ngay`, `Print ${qrAssetsToPrint.length} Labels Now`, `${qrAssetsToPrint.length}枚のラベルを今すぐ印刷`)}
           </Button>,
         ]}
       >
         <div className="mb-3 space-y-2 bg-slate-50 p-3 rounded-lg border text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold">1. Chọn khổ băng nhãn / giấy in:</span>
+            <span className="font-bold">{tr('1. Chọn khổ băng nhãn / giấy in:', '1. Select label tape / paper size:', '1. ラベルテープ / 用紙サイズを選択:')}</span>
             <Radio.Group value={qrLayoutMode} onChange={(e) => setQrLayoutMode(e.target.value)} buttonStyle="solid" size="small">
-              <Radio.Button value="TAPE_24mm_2UP">🏷️ Nhãn 24mm (Ghép 2 tem/dải)</Radio.Button>
-              <Radio.Button value="TAPE_24mm_1UP">🏷️ Nhãn 24mm (1 tem/dải)</Radio.Button>
-              <Radio.Button value="THERMAL_50x30">Tem 50x30mm</Radio.Button>
-              <Radio.Button value="A4_GRID">Giấy A4 (3 cột)</Radio.Button>
+              <Radio.Button value="TAPE_24mm_2UP">{tr('🏷️ Nhãn 24mm (Ghép 2 tem/dải)', '🏷️ 24mm Tape (2 labels/strip)', '🏷️ 24mmテープ（2面/枚）')}</Radio.Button>
+              <Radio.Button value="TAPE_24mm_1UP">{tr('🏷️ Nhãn 24mm (1 tem/dải)', '🏷️ 24mm Tape (1 label/strip)', '🏷️ 24mmテープ（1面/枚）')}</Radio.Button>
+              <Radio.Button value="THERMAL_50x30">{tr('Tem 50x30mm', '50x30mm Label', '50×30mmラベル')}</Radio.Button>
+              <Radio.Button value="A4_GRID">{tr('Giấy A4 (3 cột)', 'A4 Paper (3 columns)', 'A4用紙（3列）')}</Radio.Button>
             </Radio.Group>
           </div>
           <div className="flex items-center gap-2 pt-1">
-            <span className="font-semibold text-slate-600 shrink-0">Địa chỉ Server trong QR:</span>
+            <span className="font-semibold text-slate-600 shrink-0">{tr('Địa chỉ Server trong QR:', 'Server URL in QR:', 'QRコード内サーバーURL:')}</span>
             <Input
               size="small"
               value={qrBaseUrl}
@@ -569,7 +577,7 @@ const PeripheralList = () => {
                   <div className="qr-hostname text-xs font-bold font-mono truncate">{asset.name}</div>
                   <div className="qr-meta text-[11px] text-gray-600 truncate">SN: {asset.serialNumber || 'N/A'}</div>
                   <div className="qr-meta text-[11px] text-gray-500 truncate">
-                    {asset.parent?.name ? `Máy: ${asset.parent.name}` : asset.department?.name || ''}
+                    {asset.parent?.name ? tr(`Máy: ${asset.parent.name}`, `PC: ${asset.parent.name}`, `端末: ${asset.parent.name}`) : asset.department?.name || ''}
                   </div>
                 </div>
               </div>

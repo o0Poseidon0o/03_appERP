@@ -91,9 +91,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const logout = () => {
+    const savedLang = localStorage.getItem('app_language');
+    const savedTheme = localStorage.getItem('theme');
     setToken(null);
     setUser(null);
-    localStorage.clear(); 
+    localStorage.clear();
+    if (savedLang) localStorage.setItem('app_language', savedLang);
+    if (savedTheme) localStorage.setItem('theme', savedTheme);
     window.location.href = '/login';
   };
 

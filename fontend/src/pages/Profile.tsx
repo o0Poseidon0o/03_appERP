@@ -10,6 +10,7 @@ import {
   WindowsOutlined, GlobalOutlined, FundProjectionScreenOutlined
 } from "@ant-design/icons";
 import { useAuth } from "../contexts/AuthContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import axiosClient from "../api/axiosClient";
 
 interface ProfileInfoValues {
@@ -23,6 +24,7 @@ interface ChangePasswordValues {
 
 const Profile: React.FC = () => {
   const { user, updateLocalUser } = useAuth();
+  const { t } = useLanguage();
   const { token } = theme.useToken();
   const { message } = App.useApp();
 
@@ -76,10 +78,10 @@ const Profile: React.FC = () => {
       });
 
       updateLocalUser({ fullName: values.fullName });
-      message.success("Cập nhật thông tin thành công!");
+      message.success(t('profile.updateSuccess'));
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } } };
-      message.error(err.response?.data?.message || "Có lỗi xảy ra khi cập nhật");
+      message.error(err.response?.data?.message || t('profile.updateError'));
     } finally {
       setLoading(false);
     }
@@ -94,11 +96,11 @@ const Profile: React.FC = () => {
         newPassword: values.newPassword,
       });
 
-      message.success("Đổi mật khẩu thành công! Vui lòng đăng nhập lại.");
+      message.success(t('profile.changePasswordSuccess'));
       formPassword.resetFields();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } } };
-      message.error(err.response?.data?.message || "Đổi mật khẩu thất bại");
+      message.error(err.response?.data?.message || t('profile.changePasswordError'));
     } finally {
       setLoading(false);
     }
@@ -121,29 +123,29 @@ const Profile: React.FC = () => {
   const items = [
     {
       key: "1",
-      label: "Thông tin chung",
+      label: t('profile.generalTab'),
       children: (
         <div className="space-y-6">
           <Card type="inner" className="bg-gray-50 border border-gray-100">
             <Descriptions
-              title={<span className="text-gray-700">Thông tin Biên chế</span>}
+              title={<span className="text-gray-700">{t('profile.assignmentInfo')}</span>}
               column={{ xs: 1, sm: 2, md: 2 }}
               size="small"
             >
-              <Descriptions.Item label={<span className="text-gray-500"><EnvironmentOutlined /> Nhà máy</span>}>
+              <Descriptions.Item label={<span className="text-gray-500"><EnvironmentOutlined /> {t('common.factory')}</span>}>
                 <span className="font-medium text-slate-700">
                   {fullUserInfo?.factory?.name ? (
                     fullUserInfo.factory.name
                   ) : fullUserInfo?.roleId === "ROLE-ADMIN" ? (
-                    <Tag color="purple" className="m-0 border-none">Quản trị toàn hệ thống</Tag>
+                    <Tag color="purple" className="m-0 border-none">{t('profile.globalAdmin')}</Tag>
                   ) : (
-                    <span className="text-gray-400 italic">Chưa phân bổ</span>
+                    <span className="text-gray-400 italic">{t('common.unassigned')}</span>
                   )}
                 </span>
               </Descriptions.Item>
-              <Descriptions.Item label={<span className="text-gray-500"><ApartmentOutlined /> Phòng ban</span>}>
+              <Descriptions.Item label={<span className="text-gray-500"><ApartmentOutlined /> {t('common.department')}</span>}>
                 <span className="font-medium text-slate-700">
-                  {fullUserInfo?.department?.name || <span className="text-gray-400 italic">Chưa phân bổ</span>}
+                  {fullUserInfo?.department?.name || <span className="text-gray-400 italic">{t('common.unassigned')}</span>}
                 </span>
               </Descriptions.Item>
             </Descriptions>
@@ -151,15 +153,15 @@ const Profile: React.FC = () => {
             <Divider className="my-3" />
 
             <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <DesktopOutlined className="text-blue-500" /> Tài sản IT được cấp phát:
+              <DesktopOutlined className="text-blue-500" /> {t('profile.allocatedAssets')}
             </h4>
             
             {userAssets.length > 0 ? (
               <div className="flex flex-col gap-4">
                 {userAssets.map((asset: any) => {
-                  let shortTypeName = asset.type?.name || 'Unknown';
+                  let shortTypeName = asset.type?.name || t('common.unknown');
                   const code = asset.type?.code;
-                  if (code === 'PC') shortTypeName = 'Máy bàn (PC)';
+                  if (code === 'PC') shortTypeName = t('profile.desktopPc');
                   else if (code === 'LAPTOP') shortTypeName = 'Laptop';
                   else if (code === 'SERVER') shortTypeName = 'Server';
 
@@ -181,11 +183,11 @@ const Profile: React.FC = () => {
                             </Tag>
                           </div>
                           <div className="text-xs text-gray-500 mt-1">
-                            {asset.manufacturer} {asset.modelName || "Không rõ model"} • SN: <span className="font-mono">{asset.serialNumber || "N/A"}</span>
+                            {asset.manufacturer} {asset.modelName || t('profile.unknownModel')} • SN: <span className="font-mono">{asset.serialNumber || "N/A"}</span>
                           </div>
                         </div>
                         <Tag color={asset.status === "IN_USE" ? "processing" : "default"} className="m-0 border-none font-medium">
-                          {asset.status === "IN_USE" ? "Đang sử dụng" : asset.status}
+                          {asset.status === "IN_USE" ? t('status.IN_USE') : asset.status}
                         </Tag>
                       </div>
 
@@ -193,10 +195,10 @@ const Profile: React.FC = () => {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px] text-slate-700">
                         <div className="flex flex-col gap-1.5">
-                            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Mạng & Hệ điều hành</div>
+                            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">{t('profile.networkAndOs')}</div>
                             {asset.osName ? (
                                 <div className="flex items-center gap-2"><WindowsOutlined className="text-blue-500"/> {asset.osName}</div>
-                            ) : <div className="text-gray-400 italic">Không rõ HĐH</div>}
+                            ) : <div className="text-gray-400 italic">{t('profile.unknownOs')}</div>}
                             
                             {asset.ipAddress && (
                                 <div className="flex items-center gap-2 font-mono"><GlobalOutlined className="text-green-500"/> {asset.ipAddress}</div>
@@ -207,14 +209,14 @@ const Profile: React.FC = () => {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Cấu hình Phần cứng</div>
+                            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">{t('profile.hardwareSpecs')}</div>
                             {specs.cpu ? <div className="truncate" title={specs.cpu}><span className="font-semibold text-gray-500 w-10 inline-block">CPU:</span> {specs.cpu}</div> : null}
                             {specs.ram ? <div><span className="font-semibold text-gray-500 w-10 inline-block">RAM:</span> {specs.ram}</div> : null}
                             {specs.disk ? <div className="truncate" title={specs.disk}><span className="font-semibold text-gray-500 w-10 inline-block">Disk:</span> {specs.disk}</div> : null}
                             {Array.isArray(specs.gpus) && specs.gpus.length > 0 ? (
                                 <div className="truncate" title={specs.gpus[0].Name}><span className="font-semibold text-gray-500 w-10 inline-block">GPU:</span> {specs.gpus[0].Name}</div>
                             ) : null}
-                            {(!specs.cpu && !specs.ram && !specs.disk) && <div className="text-gray-400 italic">Chưa có thông tin phần cứng</div>}
+                            {(!specs.cpu && !specs.ram && !specs.disk) && <div className="text-gray-400 italic">{t('profile.noHardwareInfo')}</div>}
                         </div>
                       </div>
 
@@ -222,7 +224,7 @@ const Profile: React.FC = () => {
                          <>
                             <div className="h-px w-full bg-gray-100 border-dashed" />
                             <div className="flex flex-col gap-2 text-[13px] text-slate-700">
-                               <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Màn hình & Phụ kiện kèm theo</div>
+                               <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('profile.monitorsAndPeripherals')}</div>
                                <div className="flex flex-wrap gap-x-6 gap-y-2">
                                   {monitors.map((m: any) => (
                                       <div key={m.id} className="flex items-center gap-2 bg-blue-50/50 px-2 py-1 rounded text-blue-800 border border-blue-100">
@@ -253,7 +255,7 @@ const Profile: React.FC = () => {
             ) : (
               <div className="text-sm text-gray-400 italic bg-white p-6 rounded-xl border border-dashed border-gray-200 flex flex-col items-center justify-center gap-2">
                 <DesktopOutlined className="text-3xl text-gray-200" />
-                <span>Bạn chưa được cấp phát thiết bị nào trên hệ thống.</span>
+                <span>{t('profile.noAllocatedAssets')}</span>
               </div>
             )}
           </Card>
@@ -262,16 +264,16 @@ const Profile: React.FC = () => {
             <Row gutter={24}>
               <Col span={24}>
                 <Form.Item
-                  label={<span className="font-medium text-gray-700">Tên hiển thị (Họ và tên)</span>}
+                  label={<span className="font-medium text-gray-700">{t('profile.displayName')}</span>}
                   name="fullName"
-                  rules={[{ required: true, message: "Vui lòng nhập họ tên" }]}
+                  rules={[{ required: true, message: t('profile.displayNameRequired') }]}
                 >
-                  <Input prefix={<UserOutlined className="text-gray-400" />} placeholder="Nhập họ tên" size="large" className="rounded-lg"/>
+                  <Input prefix={<UserOutlined className="text-gray-400" />} placeholder={t('profile.displayNamePlaceholder')} size="large" className="rounded-lg"/>
                 </Form.Item>
               </Col>
             </Row>
             <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={loading} size="large" className="rounded-lg">
-              Lưu thay đổi
+              {t('common.save')}
             </Button>
           </Form>
         </div>
@@ -279,21 +281,21 @@ const Profile: React.FC = () => {
     },
     {
       key: "2",
-      label: "Đổi mật khẩu",
+      label: t('profile.changePasswordTab'),
       children: (
         <Form layout="vertical" form={formPassword} onFinish={handleChangePassword} className="pt-2">
-          <Form.Item label={<span className="font-medium text-gray-700">Mật khẩu hiện tại</span>} name="currentPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu hiện tại" }]}>
+          <Form.Item label={<span className="font-medium text-gray-700">{t('profile.currentPassword')}</span>} name="currentPassword" rules={[{ required: true, message: t('profile.currentPasswordRequired') }]}>
             <Input.Password prefix={<LockOutlined className="text-gray-400" />} size="large" className="rounded-lg" />
           </Form.Item>
-          <Form.Item label={<span className="font-medium text-gray-700">Mật khẩu mới</span>} name="newPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu mới" }, { min: 6, message: "Mật khẩu tối thiểu 6 ký tự" }]}>
+          <Form.Item label={<span className="font-medium text-gray-700">{t('profile.newPassword')}</span>} name="newPassword" rules={[{ required: true, message: t('profile.newPasswordRequired') }, { min: 6, message: t('profile.passwordMinLength') }]}>
             <Input.Password prefix={<LockOutlined className="text-gray-400" />} size="large" className="rounded-lg" />
           </Form.Item>
-          <Form.Item label={<span className="font-medium text-gray-700">Xác nhận mật khẩu mới</span>} name="confirmPassword" dependencies={["newPassword"]} rules={[
-              { required: true, message: "Vui lòng xác nhận lại mật khẩu" },
+          <Form.Item label={<span className="font-medium text-gray-700">{t('profile.confirmPassword')}</span>} name="confirmPassword" dependencies={["newPassword"]} rules={[
+              { required: true, message: t('profile.confirmPasswordRequired') },
               ({ getFieldValue }) => ({
                 validator(_, value) {
                   if (!value || getFieldValue("newPassword") === value) return Promise.resolve();
-                  return Promise.reject(new Error("Mật khẩu xác nhận không khớp!"));
+                  return Promise.reject(new Error(t('profile.passwordMismatch')));
                 },
               }),
             ]}
@@ -301,7 +303,7 @@ const Profile: React.FC = () => {
             <Input.Password prefix={<LockOutlined className="text-gray-400" />} size="large" className="rounded-lg" />
           </Form.Item>
           <Button type="primary" danger htmlType="submit" loading={loading} size="large" className="rounded-lg mt-2">
-            Cập nhật mật khẩu
+            {t('profile.updatePasswordBtn')}
           </Button>
         </Form>
       ),
@@ -310,7 +312,7 @@ const Profile: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto py-4">
-      <h2 className="text-2xl font-bold mb-6 text-slate-800">Thiết lập tài khoản</h2>
+      <h2 className="text-2xl font-bold mb-6 text-slate-800">{t('profile.title')}</h2>
       <Row gutter={[24, 24]}>
         <Col xs={24} md={8}>
           <Card className="text-center shadow-sm h-full rounded-2xl" style={{ background: token.colorBgContainer }} bordered={false}>

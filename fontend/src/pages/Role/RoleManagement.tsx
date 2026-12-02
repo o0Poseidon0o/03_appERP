@@ -9,6 +9,7 @@ import {
   SaveOutlined, CheckSquareOutlined
 } from '@ant-design/icons';
 import axiosClient from '../../api/axiosClient'; 
+import { useLanguage } from '../../contexts/LanguageContext';
 
 // --- INTERFACES ---
 interface Permission {
@@ -44,6 +45,7 @@ interface RoleApiResponse {
 
 const RoleManagement: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { tr } = useLanguage();
   
   const [roles, setRoles] = useState<Role[]>([]);
   const [allPermissions, setAllPermissions] = useState<Permission[]>([]);
@@ -89,7 +91,7 @@ const RoleManagement: React.FC = () => {
         }
       }
     } catch (error) {
-      message.error('Lỗi tải dữ liệu hệ thống');
+      message.error(tr('Lỗi tải dữ liệu hệ thống', 'Failed to load system data', 'システムデータの読み込みに失敗しました'));
     } finally {
       setLoading(false);
     }
@@ -102,12 +104,12 @@ const RoleManagement: React.FC = () => {
   // Nhóm quyền theo Module bằng useMemo để tối ưu hiệu năng
   const groupedPermissions = useMemo(() => {
     return allPermissions.reduce((acc, curr) => {
-      const mod = curr.module || 'KHÁC';
+      const mod = curr.module || tr('KHÁC', 'OTHER', 'その他');
       if (!acc[mod]) acc[mod] = [];
       acc[mod].push(curr);
       return acc;
     }, {} as Record<string, Permission[]>);
-  }, [allPermissions]);
+  }, [allPermissions, tr]);
 
   // --- HANDLERS ---
   const handlePermissionChange = (modulePermIds: string[], currentModuleAllIds: string[]) => {
@@ -147,9 +149,9 @@ const RoleManagement: React.FC = () => {
         description: selectedRole.description,
         permissionIds: selectedRole.permissionIds
       });
-      message.success(`Đã cập nhật vai trò ${selectedRole.name} thành công`);
+      message.success(tr(`Đã cập nhật vai trò ${selectedRole.name} thành công`, `Role "${selectedRole.name}" updated successfully`, `役割「${selectedRole.name}」を更新しました`));
     } catch (error) {
-      message.error('Lỗi lưu dữ liệu');
+      message.error(tr('Lỗi lưu dữ liệu', 'Failed to save data', 'データの保存に失敗しました'));
     } finally {
       setSaving(false);
     }
@@ -158,11 +160,11 @@ const RoleManagement: React.FC = () => {
   const handleCreateRole = async (values: { id: string, name: string }) => {
     try {
       await axiosClient.post('/roles', { ...values, permissionIds: [] });
-      message.success('Tạo vai trò mới thành công');
+      message.success(tr('Tạo vai trò mới thành công', 'New role created successfully', '新しい役割を作成しました'));
       setIsModalOpen(false);
       fetchData();
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Mã vai trò đã tồn tại');
+      message.error(err.response?.data?.message || tr('Mã vai trò đã tồn tại', 'Role ID already exists', 'この役割IDは既に存在します'));
     }
   };
 
@@ -171,11 +173,11 @@ const RoleManagement: React.FC = () => {
       <div className="mb-4 flex flex-wrap justify-between items-center gap-2">
         <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2 m-0 text-slate-800">
           <SafetyCertificateOutlined className="text-indigo-600" /> 
-          Thiết lập Phân quyền Role
+          {tr('Thiết lập Phân quyền Role', 'Role & Permission Setup', '役割・権限設定')}
         </h2>
         {selectedRole && (
           <Tag color="indigo" className="px-3 py-1 border-none shadow-sm">
-            Cấu hình cho: <b>{selectedRole.name}</b>
+            {tr('Cấu hình cho:', 'Configuring:', '設定対象:')} <b>{selectedRole.name}</b>
           </Tag>
         )}
       </div>
@@ -183,9 +185,9 @@ const RoleManagement: React.FC = () => {
       <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 flex-1 min-h-0">
         {/* CỘT DANH SÁCH ROLE */}
         <Card 
-          title="Vai trò hiện có" 
+          title={tr('Vai trò hiện có', 'Existing Roles', '既存の役割')} 
           className="w-full lg:w-1/4 shadow-sm border-none rounded-xl max-h-64 lg:max-h-none flex flex-col"
-          extra={<Button type="link" onClick={() => setIsModalOpen(true)} icon={<PlusOutlined />}>Thêm</Button>}
+          extra={<Button type="link" onClick={() => setIsModalOpen(true)} icon={<PlusOutlined />}>{tr('Thêm', 'Add', '追加')}</Button>}
           styles={{ body: { padding: 0, overflowY: 'auto' } }}
         >
           <List
@@ -199,7 +201,7 @@ const RoleManagement: React.FC = () => {
                 <div className="font-bold text-slate-700">{item.name}</div>
                 <div className="text-xs text-slate-400 flex justify-between mt-1 italic">
                   <span>ID: {item.id}</span>
-                  <span className="text-indigo-500">{item.permissionIds.length} quyền</span>
+                  <span className="text-indigo-500">{item.permissionIds.length} {tr('quyền', 'permissions', '件の権限')}</span>
                 </div>
               </div>
             )}
@@ -209,7 +211,7 @@ const RoleManagement: React.FC = () => {
         {/* CỘT CHI TIẾT QUYỀN */}
         <Card 
           className="flex-1 shadow-sm border-none rounded-xl"
-          title={selectedRole ? `Ma trận quyền hạn chi tiết` : 'Chưa chọn vai trò'} 
+          title={selectedRole ? tr('Ma trận quyền hạn chi tiết', 'Detailed Permission Matrix', '詳細権限マトリクス') : tr('Chưa chọn vai trò', 'No role selected', '役割が未選択です')} 
           extra={
             <Button 
               type="primary" 
@@ -219,13 +221,13 @@ const RoleManagement: React.FC = () => {
               disabled={!selectedRole || selectedRole.id === 'ROLE-ADMIN'}
               className="rounded-lg"
             >
-              Lưu cấu hình
+              {tr('Lưu cấu hình', 'Save Configuration', '設定を保存')}
             </Button>
           } 
           styles={{ body: { overflowY: 'auto' } }}
         >
           {!selectedRole ? (
-            <Empty className="mt-20" description="Vui lòng chọn một vai trò bên trái" />
+            <Empty className="mt-20" description={tr('Vui lòng chọn một vai trò bên trái', 'Please select a role from the left list', '左の一覧から役割を選択してください')} />
           ) : (
             <div className="pb-10">
               {Object.entries(groupedPermissions).map(([mod, perms]) => {
@@ -244,7 +246,7 @@ const RoleManagement: React.FC = () => {
                         disabled={isAllSelected || selectedRole.id === 'ROLE-ADMIN'}
                         className="text-[11px]"
                       >
-                        Chọn nhanh tất cả {mod}
+                        {tr(`Chọn nhanh tất cả ${mod}`, `Select all ${mod}`, `${mod}をすべて選択`)}
                       </Button>
                     </div>
                     
@@ -276,18 +278,18 @@ const RoleManagement: React.FC = () => {
         open={isModalOpen} 
         onCancel={() => setIsModalOpen(false)} 
         footer={null} 
-        title="Tạo Vai trò (Role) mới" 
+        title={tr('Tạo Vai trò (Role) mới', 'Create New Role', '新規役割の作成')} 
         destroyOnClose
         centered
       >
         <Form onFinish={handleCreateRole} layout="vertical" className="mt-4">
-          <Form.Item name="id" label="Mã vai trò (ID)" rules={[{required: true, message: 'Ví dụ: ROLE_ACCOUNTANT'}]}>
-            <Input placeholder="ID viết hoa, không dấu, dùng gạch dưới" className="font-mono" />
+          <Form.Item name="id" label={tr('Mã vai trò (ID)', 'Role ID', '役割ID')} rules={[{required: true, message: tr('Ví dụ: ROLE_ACCOUNTANT', 'e.g., ROLE_ACCOUNTANT', '例：ROLE_ACCOUNTANT')}]}>
+            <Input placeholder={tr('ID viết hoa, không dấu, dùng gạch dưới', 'Uppercase letters and underscores only', '半角英大文字とアンダースコアのみ使用')} className="font-mono" />
           </Form.Item>
-          <Form.Item name="name" label="Tên hiển thị" rules={[{required: true, message: 'Ví dụ: Kế toán viên'}]}>
-            <Input placeholder="Nhập tên gọi vai trò" />
+          <Form.Item name="name" label={tr('Tên hiển thị', 'Display Name', '表示名')} rules={[{required: true, message: tr('Ví dụ: Kế toán viên', 'e.g., Accountant', '例：経理担当')}]}>
+            <Input placeholder={tr('Nhập tên gọi vai trò', 'Enter role display name', '役割の表示名を入力してください')} />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block size="large" className="mt-4 rounded-lg">Xác nhận tạo</Button>
+          <Button type="primary" htmlType="submit" block size="large" className="mt-4 rounded-lg">{tr('Xác nhận tạo', 'Create Role', '作成する')}</Button>
         </Form>
       </Modal>
     </div>

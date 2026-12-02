@@ -54,6 +54,7 @@ import {
 } from 'recharts';
 
 import { useSocket } from '../../contexts/SocketContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import axiosClient from '../../api/axiosClient';
 
 const { Title, Text } = Typography;
@@ -87,6 +88,7 @@ const Dashboard = () => {
   const [selectedFactory, setSelectedFactory] = useState<string>('ALL');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
   const navigate = useNavigate();
+  const { tr, dateLocale } = useLanguage();
 
   const { socket, isConnected } = useSocket();
 
@@ -144,42 +146,42 @@ const Dashboard = () => {
     if (type === 'BROKEN') {
       setModalConfig({
         open: true,
-        title: 'Danh sách thiết bị Đang hỏng / Sửa chữa',
+        title: tr('Danh sách thiết bị Đang hỏng / Sửa chữa', 'Broken / Under Repair Devices', '故障・修理中の機器一覧'),
         data: stats?.lists?.broken || [],
         type: 'BROKEN',
       });
     } else if (type === 'LOW_RAM') {
       setModalConfig({
         open: true,
-        title: 'Danh sách thiết bị đề xuất nâng cấp (RAM < 8GB)',
+        title: tr('Danh sách thiết bị đề xuất nâng cấp (RAM < 8GB)', 'Upgrade Recommended Devices (RAM < 8GB)', 'アップグレード推奨機器一覧 (RAM 8GB未満)'),
         data: stats?.lists?.lowRam || [],
         type: 'LOW_RAM',
       });
     } else if (type === 'UPGRADE') {
       setModalConfig({
         open: true,
-        title: 'Lịch sử biến động & Thay đổi phần cứng (60 ngày gần nhất)',
+        title: tr('Lịch sử biến động & Thay đổi phần cứng (60 ngày gần nhất)', 'Hardware Change History (Last 60 Days)', 'ハードウェア構成変更履歴（過去60日間）'),
         data: stats?.lists?.upgraded || [],
         type: 'UPGRADE',
       });
     } else if (type === 'OFFLINE') {
       setModalConfig({
         open: true,
-        title: 'Danh sách máy tính Mất kết nối Agent (> 7 ngày chưa đồng bộ)',
+        title: tr('Danh sách máy tính Mất kết nối Agent (> 7 ngày chưa đồng bộ)', 'Offline Agent Machines (> 7 Days No Sync)', 'エージェント未接続端末一覧（7日以上未同期）'),
         data: stats?.lists?.offline || [],
         type: 'OFFLINE',
       });
     } else if (type === 'HEALTH') {
       setModalConfig({
         open: true,
-        title: 'Danh sách máy tính Cảnh báo Sức khỏe Phần cứng (S.M.A.R.T / RAM / Ổ đĩa)',
+        title: tr('Danh sách máy tính Cảnh báo Sức khỏe Phần cứng (S.M.A.R.T / RAM / Pin)', 'Hardware Health Alert Machines (S.M.A.R.T / RAM / Battery)', 'ハードウェア健全性警告端末一覧（S.M.A.R.T / RAM / バッテリー）'),
         data: stats?.lists?.healthAlerts || [],
         type: 'HEALTH',
       });
     } else if (type === 'UNLICENSED') {
       setModalConfig({
         open: true,
-        title: 'Danh sách máy tính Chưa kích hoạt Bản quyền Hệ điều hành',
+        title: tr('Danh sách máy tính Chưa kích hoạt Bản quyền Hệ điều hành', 'Unlicensed OS Machines', 'OSライセンス未認証端末一覧'),
         data: stats?.lists?.unlicensed || [],
         type: 'UNLICENSED',
       });
@@ -201,13 +203,13 @@ const Dashboard = () => {
     });
 
     const labelParts: string[] = [];
-    if (factoryName && factoryName !== 'ALL') labelParts.push(`Nhà máy: ${factoryName}`);
-    if (departmentName && departmentName !== 'ALL') labelParts.push(`Bộ phận: ${departmentName}`);
-    const suffix = labelParts.length > 0 ? ` (${labelParts.join(' - ')})` : ' (Toàn công ty)';
+    if (factoryName && factoryName !== 'ALL') labelParts.push(`${tr('Nhà máy', 'Factory', '工場')}: ${factoryName}`);
+    if (departmentName && departmentName !== 'ALL') labelParts.push(`${tr('Bộ phận', 'Dept', '部署')}: ${departmentName}`);
+    const suffix = labelParts.length > 0 ? ` (${labelParts.join(' - ')})` : ` (${tr('Toàn công ty', 'Company-wide', '全社')})`;
 
     setModalConfig({
       open: true,
-      title: `Danh sách máy tính theo Nhà máy & Bộ phận${suffix}`,
+      title: `${tr('Danh sách máy tính theo Nhà máy & Bộ phận', 'Computers by Factory & Department', '工場・部署別PC一覧')}${suffix}`,
       data: filtered,
       type: 'FACTORY_DEPT',
     });
@@ -500,14 +502,14 @@ const Dashboard = () => {
     if (modalConfig.type === 'UPGRADE') {
       return [
         {
-          title: 'Thời gian',
+          title: tr('Thời gian', 'Date', '日時'),
           dataIndex: 'startDate',
           key: 'date',
           width: 125,
-          render: (d: string) => <Tag color="blue">{new Date(d).toLocaleDateString('vi-VN')}</Tag>,
+          render: (d: string) => <Tag color="blue">{new Date(d).toLocaleDateString(dateLocale)}</Tag>,
         },
         {
-          title: 'Tên máy',
+          title: tr('Tên máy', 'Hostname', '端末名'),
           dataIndex: ['asset', 'name'],
           key: 'name',
           width: 130,
@@ -516,20 +518,20 @@ const Dashboard = () => {
           ),
         },
         {
-          title: 'Nhà máy / Phòng ban',
+          title: tr('Nhà máy / Phòng ban', 'Factory / Dept', '工場・部署'),
           key: 'dept',
           width: 170,
           render: (_: any, r: any) => (
             <div className="text-xs">
               <div className="font-medium text-slate-700">
-                {r.asset?.factory?.name || 'Chưa gán'}
+                {r.asset?.factory?.name || tr('Chưa gán', 'Unassigned', '未割当')}
               </div>
               <div className="text-gray-400">{r.asset?.department?.name || ''}</div>
             </div>
           ),
         },
         {
-          title: 'Chi tiết thay đổi phần cứng',
+          title: tr('Chi tiết thay đổi phần cứng', 'Hardware Change Details', '構成変更内容'),
           dataIndex: 'description',
           key: 'desc',
           render: (t: string) => (
@@ -541,7 +543,7 @@ const Dashboard = () => {
 
     const baseColumns: any = [
       {
-        title: 'Thiết bị',
+        title: tr('Thiết bị', 'Device', '機器'),
         dataIndex: 'name',
         key: 'name',
         width: 150,
@@ -553,7 +555,7 @@ const Dashboard = () => {
         ),
       },
       {
-        title: 'Người dùng & Phòng ban',
+        title: tr('Người dùng & Phòng ban', 'User & Department', '利用者・部署'),
         key: 'users',
         width: 220,
         render: (_: any, record: any) => {
@@ -564,7 +566,7 @@ const Dashboard = () => {
                 {record.domainUser}
               </span>
             ) : (
-              <span className="text-gray-400 italic text-xs">Chưa cấp phát</span>
+              <span className="text-gray-400 italic text-xs">{tr('Chưa cấp phát', 'Unallocated', '未配布')}</span>
             );
           }
           return (
@@ -580,7 +582,7 @@ const Dashboard = () => {
                   </div>
                   {u.department && (
                     <div className="text-[11px] text-gray-500 ml-4">
-                      Phòng: {u.department.name}
+                      {tr('Phòng', 'Dept', '部署')}: {u.department.name}
                     </div>
                   )}
                 </div>
@@ -590,7 +592,7 @@ const Dashboard = () => {
         },
       },
       {
-        title: 'Vị trí',
+        title: tr('Vị trí', 'Location', '設置場所'),
         key: 'location',
         width: 140,
         render: (_: any, record: any) => (
@@ -598,7 +600,7 @@ const Dashboard = () => {
             {record.factory ? (
               <span className="font-medium text-slate-700">🏭 {record.factory.name}</span>
             ) : (
-              <span className="text-gray-400 italic">Chưa gán</span>
+              <span className="text-gray-400 italic">{tr('Chưa gán', 'Unassigned', '未割当')}</span>
             )}
             {record.department && (
               <span className="text-gray-500">🏢 {record.department.name}</span>
@@ -612,7 +614,7 @@ const Dashboard = () => {
       return [
         ...baseColumns,
         {
-          title: 'Cấu hình (CPU / RAM / Ổ cứng)',
+          title: tr('Cấu hình (CPU / RAM / Ổ cứng)', 'Specs (CPU / RAM / Disk)', 'スペック（CPU/RAM/ディスク）'),
           key: 'fullSpecs',
           width: 240,
           render: (_: any, r: any) => (
@@ -632,7 +634,7 @@ const Dashboard = () => {
           ),
         },
         {
-          title: 'Hệ điều hành',
+          title: tr('Hệ điều hành', 'Operating System', 'OS'),
           dataIndex: 'osName',
           key: 'osName',
           width: 150,
@@ -645,7 +647,7 @@ const Dashboard = () => {
       return [
         ...baseColumns,
         {
-          title: 'Cấu hình hiện tại',
+          title: tr('Cấu hình hiện tại', 'Current Specs', '現在の構成'),
           key: 'specs',
           width: 220,
           render: (_: any, r: any) => (
@@ -668,22 +670,22 @@ const Dashboard = () => {
       return [
         ...baseColumns,
         {
-          title: 'Lần cuối Online',
+          title: tr('Lần cuối Online', 'Last Online', '最終オンライン'),
           dataIndex: 'lastSeen',
           key: 'lastSeen',
           width: 170,
           render: (d: string) => {
-            if (!d) return <Tag color="default">Chưa từng kết nối</Tag>;
+            if (!d) return <Tag color="default">{tr('Chưa từng kết nối', 'Never connected', '未接続')}</Tag>;
             const diffDays = Math.floor(
               (Date.now() - new Date(d).getTime()) / (1000 * 60 * 60 * 24)
             );
             return (
               <div className="text-xs">
                 <Tag color={diffDays > 30 ? 'error' : 'warning'} className="m-0">
-                  Cách đây {diffDays} ngày
+                  {tr(`Cách đây ${diffDays} ngày`, `${diffDays} days ago`, `${diffDays}日前`)}
                 </Tag>
                 <div className="text-[11px] text-gray-400 mt-0.5">
-                  {new Date(d).toLocaleDateString('vi-VN')}
+                  {new Date(d).toLocaleDateString(dateLocale)}
                 </div>
               </div>
             );
@@ -696,19 +698,19 @@ const Dashboard = () => {
       return [
         ...baseColumns,
         {
-          title: 'Mức độ',
+          title: tr('Mức độ', 'Severity', '重要度'),
           dataIndex: 'healthLevel',
           key: 'healthLevel',
           width: 110,
           render: (lvl: string) =>
             lvl === 'CRITICAL' ? (
-              <Tag color="error">🚨 Nguy hiểm</Tag>
+              <Tag color="error">🚨 {tr('Nguy hiểm', 'Critical', '危険')}</Tag>
             ) : (
-              <Tag color="warning">⚠️ Cảnh báo</Tag>
+              <Tag color="warning">⚠️ {tr('Cảnh báo', 'Warning', '警告')}</Tag>
             ),
         },
         {
-          title: 'Chi tiết cảnh báo & Bằng chứng lỗi',
+          title: tr('Chi tiết cảnh báo & Bằng chứng lỗi', 'Alert Details & Evidence', '警告詳細・根拠'),
           dataIndex: 'healthSummary',
           key: 'healthSummary',
           render: (t: string, r: any) => {
@@ -735,7 +737,7 @@ const Dashboard = () => {
                           className="m-0 text-[10px]"
                         >
                           💾 {d.name}
-                          {ds.healthPercent != null ? ` • Sức khỏe ${ds.healthPercent}%` : ''}
+                          {ds.healthPercent != null ? ` • ${tr('Sức khỏe', 'Health', '健全性')} ${ds.healthPercent}%` : ''}
                           {ds.temperatureC != null ? ` • ${ds.temperatureC}°C` : ''}
                           {ds.lifeRemainingPercent != null ? ` • SSD ${ds.lifeRemainingPercent}%` : ''}
                         </Tag>
@@ -763,17 +765,17 @@ const Dashboard = () => {
       return [
         ...baseColumns,
         {
-          title: 'Hệ điều hành',
+          title: tr('Hệ điều hành', 'Operating System', 'OS'),
           dataIndex: 'osName',
           key: 'osName',
           width: 180,
           render: (t: string) => <span className="text-xs font-medium">{t || 'Windows'}</span>,
         },
         {
-          title: 'Trạng thái Bản quyền',
+          title: tr('Trạng thái Bản quyền', 'License Status', 'ライセンス状態'),
           dataIndex: 'licenseNote',
           key: 'licenseNote',
-          render: (t: string) => <Tag color="error">{t || 'Chưa kích hoạt (Unlicensed)'}</Tag>,
+          render: (t: string) => <Tag color="error">{t || tr('Chưa kích hoạt (Unlicensed)', 'Unlicensed', '未認証')}</Tag>,
         },
       ];
     }
@@ -781,14 +783,17 @@ const Dashboard = () => {
     return [
       ...baseColumns,
       {
-        title: 'Trạng thái',
+        title: tr('Trạng thái', 'Status', 'ステータス'),
         dataIndex: 'status',
         key: 'status',
         align: 'center',
         width: 120,
         render: (s: string) => {
           const colorMap: any = { BROKEN: 'error', REPAIR: 'warning' };
-          const textMap: any = { BROKEN: 'Đang hỏng', REPAIR: 'Đang sửa chữa' };
+          const textMap: any = {
+            BROKEN: tr('Đang hỏng', 'Broken', '故障中'),
+            REPAIR: tr('Đang sửa chữa', 'Under Repair', '修理中'),
+          };
           return (
             <Badge
               status={colorMap[s] || 'default'}
@@ -803,13 +808,25 @@ const Dashboard = () => {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-screen bg-slate-50">
-        <Spin size="large" tip="Đang tải Trung tâm Giám sát CNTT..." />
+        <Spin size="large" tip={tr('Đang tải Trung tâm Giám sát CNTT...', 'Loading IT Operations Center...', 'IT監視センターを読み込み中...')} />
       </div>
     );
   }
 
   const cards = stats?.cards || {};
-  const pieData = stats?.charts?.byStatus || [];
+  const statusPieLabelMap: Record<string, string> = {
+    IN_USE: tr('Đang sử dụng', 'In Use', '使用中'),
+    NEW: tr('Mới tiếp nhận', 'New', '新規'),
+    REPAIR: tr('Đang sửa chữa', 'Under Repair', '修理中'),
+    BROKEN: tr('Đang báo hỏng', 'Broken', '故障中'),
+    STORAGE: tr('Lưu kho', 'In Storage', '在庫・保管'),
+    LIQUIDATED: tr('Đã thanh lý', 'Disposed', '廃棄済'),
+    LOST: tr('Thất lạc', 'Lost', '紛失'),
+  };
+  const pieData = (stats?.charts?.byStatus || []).map((entry: any) => ({
+    ...entry,
+    name: statusPieLabelMap[entry.code] || entry.name,
+  }));
   const osChartData = stats?.charts?.byOs || [];
   const ramGenChartData = stats?.charts?.byRamGen || [];
   const barFactoryData = stats?.charts?.byFactory || [];
@@ -829,6 +846,8 @@ const Dashboard = () => {
   const healthGoodPct =
     totalComputing > 0 ? Math.round((healthGood / totalComputing) * 100) : 100;
 
+  const unitMachine = tr('máy', 'units', '台');
+
   return (
     <div className="p-4 md:p-6 bg-slate-50 min-h-screen space-y-6">
       {/* --- HEADER TRUNG TÂM ĐIỀU HÀNH CNTT --- */}
@@ -836,7 +855,7 @@ const Dashboard = () => {
         <div>
           <div className="flex items-center gap-3 flex-wrap">
             <Title level={3} className="!m-0 !text-slate-800 font-bold tracking-tight">
-              Trung tâm Giám sát & Quản trị Hạ tầng CNTT
+              {tr('Trung tâm Giám sát & Quản trị Hạ tầng CNTT', 'IT Infrastructure Monitoring & Operations Center', 'ITインフラ監視・資産管理センター')}
             </Title>
             <Badge
               status={isConnected ? 'processing' : 'default'}
@@ -854,7 +873,11 @@ const Dashboard = () => {
             />
           </div>
           <Text className="text-slate-500 text-xs sm:text-sm mt-1 block">
-            Theo dõi thời gian thực: Thiết bị, Sức khỏe Phần cứng (S.M.A.R.T), Biến động Linh kiện & Tuân thủ Bản quyền
+            {tr(
+              'Theo dõi thời gian thực: Thiết bị, Sức khỏe Phần cứng (S.M.A.R.T), Biến động Linh kiện & Tuân thủ Bản quyền',
+              'Real-time tracking: Endpoints, Hardware Health (S.M.A.R.T), Component Changes & License Compliance',
+              'リアルタイム監視：IT機器・ハードウェア健全性（S.M.A.R.T）・構成変更履歴・ライセンス準拠'
+            )}
           </Text>
         </div>
 
@@ -864,21 +887,21 @@ const Dashboard = () => {
             onClick={() => exportFactoryDepartmentExcel('ALL', 'ALL')}
             className="rounded-lg font-medium bg-emerald-600 hover:!bg-emerald-700 !text-white border-none"
           >
-            Xuất Excel Nhà máy & Bộ phận
+            {tr('Xuất Excel Nhà máy & Bộ phận', 'Export Factory & Dept Excel', '工場・部署別Excel出力')}
           </Button>
           <Button
             icon={<DesktopOutlined />}
-            onClick={() => navigate('/itam/assets')}
+            onClick={() => navigate('/itam')}
             className="rounded-lg font-medium"
           >
-            Danh sách máy
+            {tr('Danh sách máy', 'Device List', '端末一覧')}
           </Button>
           <Button
             icon={<SafetyCertificateOutlined />}
             onClick={() => navigate('/itam/software')}
             className="rounded-lg font-medium"
           >
-            Bản quyền Phần mềm
+            {tr('Bản quyền Phần mềm', 'Software Licenses', 'ソフト・ライセンス')}
           </Button>
           <Button
             type="primary"
@@ -886,7 +909,7 @@ const Dashboard = () => {
             onClick={() => fetchStats(true)}
             className="rounded-lg bg-blue-600"
           >
-            Làm mới
+            {tr('Làm mới', 'Refresh', '更新')}
           </Button>
         </div>
       </div>
@@ -896,13 +919,13 @@ const Dashboard = () => {
         {/* 1. Tổng Hạ tầng Thiết bị */}
         <Card
           bordered={false}
-          onClick={() => navigate('/itam/assets')}
+          onClick={() => navigate('/itam')}
           className="shadow-sm rounded-2xl border border-slate-100 hover:shadow-md hover:border-blue-300 cursor-pointer transition-all"
           styles={{ body: { padding: '18px' } }}
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Tổng Máy tính
+              {tr('Tổng Máy tính', 'Total Endpoints', '総端末数')}
             </span>
             <div className="p-2 bg-blue-50 rounded-xl">
               <AppstoreOutlined className="text-blue-600 text-lg" />
@@ -911,15 +934,15 @@ const Dashboard = () => {
           <div className="text-3xl font-extrabold text-slate-800 mb-3">{totalComputing}</div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>🖥️ Màn hình:</span>
+              <span>🖥️ {tr('Màn hình', 'Monitors', 'モニター')}:</span>
               <b className="text-slate-800">{cards.monitorsCount || 0}</b>
             </div>
             <div className="flex justify-between">
-              <span>💾 Ổ cứng vật lý:</span>
+              <span>💾 {tr('Ổ cứng vật lý', 'Physical Disks', '物理ディスク')}:</span>
               <b className="text-slate-800">{cards.disksCount || 0}</b>
             </div>
             <div className="flex justify-between">
-              <span>🖱️ Chuột & Phím:</span>
+              <span>🖱️ {tr('Chuột & Phím', 'Mouse & KB', 'マウス・KB')}:</span>
               <b className="text-slate-800">{cards.peripheralsCount || 0}</b>
             </div>
           </div>
@@ -934,7 +957,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Kết nối Agent
+              {tr('Kết nối Agent', 'Agent Connectivity', 'エージェント接続')}
             </span>
             <div className="p-2 bg-emerald-50 rounded-xl">
               <WifiOutlined className="text-emerald-600 text-lg" />
@@ -944,19 +967,19 @@ const Dashboard = () => {
             <span className="text-3xl font-extrabold text-emerald-600">
               {(cards.online24h || 0) + (cards.active7d || 0)}
             </span>
-            <span className="text-xs text-slate-400 font-medium">/ {totalComputing} hoạt động</span>
+            <span className="text-xs text-slate-400 font-medium">/ {totalComputing} {tr('hoạt động', 'active', '稼働中')}</span>
           </div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs">
             <div className="flex justify-between text-emerald-700">
-              <span>● Online 24h qua:</span>
-              <b>{cards.online24h || 0} máy</b>
+              <span>● {tr('Online 24h qua', 'Online (24h)', '24時間内オンライン')}:</span>
+              <b>{cards.online24h || 0} {unitMachine}</b>
             </div>
             <div className="flex justify-between text-amber-600">
-              <span>● Vắng mặt &gt; 7 ngày:</span>
-              <b>{cards.offline7d || 0} máy</b>
+              <span>● {tr('Vắng mặt > 7 ngày', 'Offline > 7d', '7日以上未接続')}:</span>
+              <b>{cards.offline7d || 0} {unitMachine}</b>
             </div>
             <div className="flex justify-between text-blue-600 font-medium pt-0.5">
-              <span>Xem máy mất kết nối</span>
+              <span>{tr('Xem máy mất kết nối', 'View offline devices', '未接続端末を確認')}</span>
               <RightOutlined className="text-[10px]" />
             </div>
           </div>
@@ -971,7 +994,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Sức khỏe Phần cứng
+              {tr('Sức khỏe Phần cứng', 'Hardware Health', 'ハードウェア健全性')}
             </span>
             <div className="p-2 bg-rose-50 rounded-xl">
               <HddOutlined className="text-rose-600 text-lg" />
@@ -989,23 +1012,23 @@ const Dashboard = () => {
             >
               {healthCrit + healthWarn}
             </span>
-            <span className="text-xs text-slate-400">máy cần chú ý</span>
+            <span className="text-xs text-slate-400">{tr('máy cần chú ý', 'need attention', '台要注意')}</span>
           </div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs">
             <div className="flex justify-between text-emerald-700">
-              <span>✓ S.M.A.R.T Tốt:</span>
+              <span>✓ {tr('S.M.A.R.T Tốt', 'S.M.A.R.T Healthy', 'S.M.A.R.T正常')}:</span>
               <b>
-                {healthGood} máy ({healthGoodPct}%)
+                {healthGood} {unitMachine} ({healthGoodPct}%)
               </b>
             </div>
             <div className="flex justify-between text-red-600">
-              <span>🚨 Nguy hiểm / Hỏng:</span>
-              <b>{healthCrit} máy</b>
+              <span>🚨 {tr('Nguy hiểm / Hỏng', 'Critical / Faulty', '危険・故障')}:</span>
+              <b>{healthCrit} {unitMachine}</b>
             </div>
             <div className="flex justify-between text-amber-600">
-              <span>⚠️ Ổ đĩa / RAM / Pin chai:</span>
+              <span>⚠️ {tr('Ổ đĩa / RAM / Pin chai', 'Disk / RAM / Battery', 'ディスク/RAM/電池')}:</span>
               <b>
-                {healthWarn} máy{cards.batteryDegraded ? ` (${cards.batteryDegraded} pin)` : ''}
+                {healthWarn} {unitMachine}{cards.batteryDegraded ? ` (${cards.batteryDegraded} ${tr('pin', 'bat', '電池')})` : ''}
               </b>
             </div>
           </div>
@@ -1020,7 +1043,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Cần Nâng cấp
+              {tr('Cần Nâng cấp', 'Upgrade Plan', '増設推奨')}
             </span>
             <div className="p-2 bg-amber-50 rounded-xl">
               <ThunderboltOutlined className="text-amber-500 text-lg" />
@@ -1028,19 +1051,19 @@ const Dashboard = () => {
           </div>
           <div className="flex items-baseline gap-2 mb-3">
             <span className="text-3xl font-extrabold text-amber-500">{cards.lowRam || 0}</span>
-            <span className="text-xs text-slate-400">máy RAM &lt; 8GB</span>
+            <span className="text-xs text-slate-400">{tr('máy RAM < 8GB', 'RAM < 8GB', 'RAM 8GB未満')}</span>
           </div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>⚡ Đã lên SSD/NVMe:</span>
-              <b className="text-emerald-600">{ssdCount} máy</b>
+              <span>⚡ {tr('Đã lên SSD/NVMe', 'SSD/NVMe Equipped', 'SSD/NVMe搭載')}:</span>
+              <b className="text-emerald-600">{ssdCount} {unitMachine}</b>
             </div>
             <div className="flex justify-between">
-              <span>🐢 Còn chạy HDD cơ:</span>
-              <b className="text-amber-600">{hddOnlyCount} máy</b>
+              <span>🐢 {tr('Còn chạy HDD cơ', 'HDD Only', 'HDDのみ')}:</span>
+              <b className="text-amber-600">{hddOnlyCount} {unitMachine}</b>
             </div>
             <div className="flex justify-between text-amber-600 font-medium pt-0.5">
-              <span>Xuất DS nâng cấp</span>
+              <span>{tr('Xuất DS nâng cấp', 'View upgrade list', '増設リストを見る')}</span>
               <RightOutlined className="text-[10px]" />
             </div>
           </div>
@@ -1055,7 +1078,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Biến động Linh kiện
+              {tr('Biến động Linh kiện', 'Hardware Changes', '構成変更監視')}
             </span>
             <div className="p-2 bg-indigo-50 rounded-xl">
               <ToolOutlined className="text-indigo-600 text-lg" />
@@ -1065,19 +1088,19 @@ const Dashboard = () => {
             <span className="text-3xl font-extrabold text-indigo-600">
               {cards.upgraded || 0}
             </span>
-            <span className="text-xs text-slate-400">lượt đổi (60 ngày)</span>
+            <span className="text-xs text-slate-400">{tr('lượt đổi (60 ngày)', 'changes (60d)', '件（過去60日）')}</span>
           </div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>🔧 Đang hỏng/sửa:</span>
-              <b className="text-red-500">{cards.broken || 0} máy</b>
+              <span>🔧 {tr('Đang hỏng/sửa', 'Broken / Repair', '故障・修理中')}:</span>
+              <b className="text-red-500">{cards.broken || 0} {unitMachine}</b>
             </div>
             <div className="flex justify-between">
-              <span>🛡️ Tự động phát hiện:</span>
-              <b className="text-indigo-600">RAM / Disk / Màn</b>
+              <span>🛡️ {tr('Tự động phát hiện', 'Auto-detected', '自動検知対象')}:</span>
+              <b className="text-indigo-600">{tr('RAM / Disk / Màn', 'RAM / Disk / Mon', 'RAM/Disk/画面')}</b>
             </div>
             <div className="flex justify-between text-indigo-600 font-medium pt-0.5">
-              <span>Xem lịch sử thay đổi</span>
+              <span>{tr('Xem lịch sử thay đổi', 'View change log', '変更履歴を確認')}</span>
               <RightOutlined className="text-[10px]" />
             </div>
           </div>
@@ -1092,7 +1115,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
-              Bản quyền OS & Key
+              {tr('Bản quyền OS & Key', 'OS & License Keys', 'OS・ライセンス')}
             </span>
             <div className="p-2 bg-purple-50 rounded-xl">
               <SafetyCertificateOutlined className="text-purple-600 text-lg" />
@@ -1106,19 +1129,19 @@ const Dashboard = () => {
             >
               {cards.unlicensedOs || 0}
             </span>
-            <span className="text-xs text-slate-400">máy chưa Active OS</span>
+            <span className="text-xs text-slate-400">{tr('máy chưa Active OS', 'unlicensed OS', '台OS未認証')}</span>
           </div>
           <div className="pt-2.5 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between text-emerald-700">
-              <span>✓ OS có bản quyền:</span>
-              <b>{cards.licensedOs || 0} máy</b>
+              <span>✓ {tr('OS có bản quyền', 'Licensed OS', '認証済OS')}:</span>
+              <b>{cards.licensedOs || 0} {unitMachine}</b>
             </div>
             <div className="flex justify-between text-amber-600">
-              <span>⏳ Key sắp hết hạn:</span>
+              <span>⏳ {tr('Key sắp hết hạn', 'Expiring Keys', '期限間近キー')}:</span>
               <b>{cards.expiringKeys || 0} key</b>
             </div>
             <div className="flex justify-between text-purple-600 font-medium pt-0.5">
-              <span>Xem máy chưa Active</span>
+              <span>{tr('Xem máy chưa Active', 'View unlicensed', '未認証端末を確認')}</span>
               <RightOutlined className="text-[10px]" />
             </div>
           </div>
@@ -1127,9 +1150,9 @@ const Dashboard = () => {
 
       {/* --- HÀNG 2: 4 BIỂU ĐỒ PHÂN TÍCH HẠ TẦNG CHUYÊN SÂU --- */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-5">
-        {/* Biểu đồ 1: Trạng thái Vận hành (Donut Tiếng Việt chuẩn) */}
+        {/* Biểu đồ 1: Trạng thái Vận hành */}
         <Card
-          title={<span className="font-bold text-slate-700 text-sm">Trạng thái vận hành thiết bị</span>}
+          title={<span className="font-bold text-slate-700 text-sm">{tr('Trạng thái vận hành thiết bị', 'Device Operating Status', '機器の稼働ステータス')}</span>}
           bordered={false}
           className="shadow-sm rounded-2xl border border-slate-100"
         >
@@ -1174,16 +1197,16 @@ const Dashboard = () => {
             </div>
           ) : (
             <div className="h-[260px] flex items-center justify-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('Chưa có dữ liệu', 'No data', 'データなし')} />
             </div>
           )}
         </Card>
 
-        {/* Biểu đồ 2: Phân bổ Hệ điều hành (Windows 11 / 10 / 7 / Ubuntu / Server) */}
+        {/* Biểu đồ 2: Phân bổ Hệ điều hành */}
         <Card
           title={
             <div className="flex items-center gap-2 font-bold text-slate-700 text-sm">
-              <WindowsOutlined className="text-blue-500" /> Phân bổ Hệ điều hành
+              <WindowsOutlined className="text-blue-500" /> {tr('Phân bổ Hệ điều hành', 'OS Distribution', 'OS別分布')}
             </div>
           }
           bordered={false}
@@ -1215,7 +1238,7 @@ const Dashboard = () => {
                       boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
                     }}
                   />
-                  <Bar dataKey="value" name="Số máy" fill="#3b82f6" radius={[0, 6, 6, 0]} barSize={22}>
+                  <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#3b82f6" radius={[0, 6, 6, 0]} barSize={22}>
                     <LabelList dataKey="value" position="right" fill="#334155" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
@@ -1223,16 +1246,16 @@ const Dashboard = () => {
             </div>
           ) : (
             <div className="h-[260px] flex items-center justify-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu Hệ điều hành" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('Chưa có dữ liệu Hệ điều hành', 'No OS data', 'OSデータなし')} />
             </div>
           )}
         </Card>
 
-        {/* Biểu đồ 3: Thế hệ RAM (DDR3/4/5) & Tỷ lệ hiện đại hóa SSD */}
+        {/* Biểu đồ 3: Thế hệ RAM & Chuẩn Ổ cứng */}
         <Card
           title={
             <div className="flex items-center gap-2 font-bold text-slate-700 text-sm">
-              <LaptopOutlined className="text-indigo-500" /> Thế hệ RAM & Chuẩn Ổ cứng
+              <LaptopOutlined className="text-indigo-500" /> {tr('Thế hệ RAM & Chuẩn Ổ cứng', 'RAM Generation & SSD Ratio', 'RAM世代・SSD搭載率')}
             </div>
           }
           bordered={false}
@@ -1262,7 +1285,7 @@ const Dashboard = () => {
                         boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
                       }}
                     />
-                    <Bar dataKey="value" name="Số máy" fill="#6366f1" radius={[6, 6, 0, 0]} barSize={34}>
+                    <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#6366f1" radius={[6, 6, 0, 0]} barSize={34}>
                       <LabelList dataKey="value" position="top" fill="#475569" fontSize={12} fontWeight={600} />
                     </Bar>
                   </BarChart>
@@ -1270,13 +1293,13 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="h-[175px] flex items-center justify-center">
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu thế hệ RAM" />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('Chưa có dữ liệu thế hệ RAM', 'No RAM data', 'RAMデータなし')} />
               </div>
             )}
 
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-semibold text-slate-700">Tỷ lệ trang bị ổ SSD / NVMe</span>
+                <span className="font-semibold text-slate-700">{tr('Tỷ lệ trang bị ổ SSD / NVMe', 'SSD / NVMe Adoption Rate', 'SSD / NVMe搭載率')}</span>
                 <span className="font-bold text-emerald-600">
                   {ssdCount} SSD / {hddOnlyCount} HDD ({ssdPercent}%)
                 </span>
@@ -1296,7 +1319,7 @@ const Dashboard = () => {
         <Card
           title={
             <div className="flex items-center gap-2 font-bold text-slate-700 text-sm">
-              <ShopOutlined className="text-emerald-500" /> Phân bổ theo Nhà máy
+              <ShopOutlined className="text-emerald-500" /> {tr('Phân bổ theo Nhà máy', 'Distribution by Factory', '工場別台数分布')}
             </div>
           }
           bordered={false}
@@ -1328,7 +1351,7 @@ const Dashboard = () => {
                       boxShadow: '0 4px 12px rgb(0 0 0 / 0.1)',
                     }}
                   />
-                  <Bar dataKey="value" name="Số máy" fill="#10b981" radius={[0, 6, 6, 0]} barSize={24}>
+                  <Bar dataKey="value" name={tr('Số máy', 'Devices', '台数')} fill="#10b981" radius={[0, 6, 6, 0]} barSize={24}>
                     <LabelList dataKey="value" position="right" fill="#334155" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
@@ -1336,7 +1359,7 @@ const Dashboard = () => {
             </div>
           ) : (
             <div className="h-[260px] flex items-center justify-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu Nhà máy" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('Chưa có dữ liệu Nhà máy', 'No factory data', '工場データなし')} />
             </div>
           )}
         </Card>
@@ -1348,7 +1371,7 @@ const Dashboard = () => {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 py-1">
             <div className="flex items-center gap-2 font-bold text-slate-800">
               <ShopOutlined className="text-emerald-600 text-lg" />
-              <span>Thống kê Thiết bị & Xuất Excel theo Nhà máy / Bộ phận (Phòng ban)</span>
+              <span>{tr('Thống kê Thiết bị & Xuất Excel theo Nhà máy / Bộ phận (Phòng ban)', 'Device Summary & Excel Export by Factory / Department', '工場・部署別の端末集計＆Excel出力')}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Select
@@ -1359,12 +1382,12 @@ const Dashboard = () => {
                 }}
                 className="w-44"
                 options={[
-                  { value: 'ALL', label: '🏭 Tất cả Nhà máy' },
+                  { value: 'ALL', label: `🏭 ${tr('Tất cả Nhà máy', 'All Factories', '全工場')}` },
                   ...Array.from(
                     new Set(
                       (stats?.lists?.factoryDepartmentSummary || []).map((s: any) => s.factoryName)
                     )
-                  ).map((f: any) => ({ value: f, label: `Nhà máy: ${f}` })),
+                  ).map((f: any) => ({ value: f, label: `${tr('Nhà máy', 'Factory', '工場')}: ${f}` })),
                 ]}
               />
               <Select
@@ -1372,7 +1395,7 @@ const Dashboard = () => {
                 onChange={(val) => setSelectedDept(val)}
                 className="w-48"
                 options={[
-                  { value: 'ALL', label: '🏢 Tất cả Bộ phận' },
+                  { value: 'ALL', label: `🏢 ${tr('Tất cả Bộ phận', 'All Departments', '全部署')}` },
                   ...Array.from(
                     new Set(
                       (stats?.lists?.factoryDepartmentSummary || [])
@@ -1381,14 +1404,14 @@ const Dashboard = () => {
                         )
                         .map((s: any) => s.departmentName)
                     )
-                  ).map((d: any) => ({ value: d, label: `Bộ phận: ${d}` })),
+                  ).map((d: any) => ({ value: d, label: `${tr('Bộ phận', 'Dept', '部署')}: ${d}` })),
                 ]}
               />
               <Button
                 onClick={() => showFactoryDeptMachines(selectedFactory, selectedDept)}
                 icon={<SearchOutlined />}
               >
-                Xem DS máy
+                {tr('Xem DS máy', 'View List', '端末一覧')}
               </Button>
               <Button
                 type="primary"
@@ -1396,7 +1419,7 @@ const Dashboard = () => {
                 onClick={() => exportFactoryDepartmentExcel(selectedFactory, selectedDept)}
                 className="bg-green-600 hover:!bg-green-700 border-none"
               >
-                Xuất Excel theo Bộ lọc
+                {tr('Xuất Excel theo Bộ lọc', 'Export Filtered Excel', '絞り込みExcel出力')}
               </Button>
             </div>
           </div>
@@ -1416,7 +1439,7 @@ const Dashboard = () => {
           scroll={{ x: 'max-content' }}
           columns={[
             {
-              title: 'Nhà máy',
+              title: tr('Nhà máy', 'Factory', '工場'),
               dataIndex: 'factoryName',
               key: 'factoryName',
               width: 140,
@@ -1427,14 +1450,14 @@ const Dashboard = () => {
               ),
             },
             {
-              title: 'Bộ phận / Phòng ban',
+              title: tr('Bộ phận / Phòng ban', 'Department', '部署'),
               dataIndex: 'departmentName',
               key: 'departmentName',
               width: 200,
               render: (t: string) => <span className="font-semibold text-slate-700">🏢 {t}</span>,
             },
             {
-              title: 'Tổng số máy',
+              title: tr('Tổng số máy', 'Total', '合計'),
               dataIndex: 'total',
               key: 'total',
               align: 'center',
@@ -1445,7 +1468,7 @@ const Dashboard = () => {
               ),
             },
             {
-              title: 'Máy bàn (PC)',
+              title: tr('Máy bàn (PC)', 'Desktop', 'PC'),
               dataIndex: 'pcCount',
               key: 'pcCount',
               align: 'center',
@@ -1469,21 +1492,21 @@ const Dashboard = () => {
               render: (v: number) => <span className="text-slate-600 font-medium">{v}</span>,
             },
             {
-              title: 'Đang hoạt động',
+              title: tr('Đang hoạt động', 'In Use', '稼働中'),
               dataIndex: 'inUseCount',
               key: 'inUseCount',
               align: 'center',
               width: 130,
-              render: (v: number) => <Tag color="success">{v} máy</Tag>,
+              render: (v: number) => <Tag color="success">{v} {unitMachine}</Tag>,
             },
             {
-              title: 'Hỏng / Sửa',
+              title: tr('Hỏng / Sửa', 'Broken / Repair', '故障・修理'),
               dataIndex: 'brokenCount',
               key: 'brokenCount',
               align: 'center',
               width: 110,
               render: (v: number) =>
-                v > 0 ? <Tag color="error">{v} máy</Tag> : <span className="text-gray-300">0</span>,
+                v > 0 ? <Tag color="error">{v} {unitMachine}</Tag> : <span className="text-gray-300">0</span>,
             },
             {
               title: 'RAM < 8GB',
@@ -1493,13 +1516,13 @@ const Dashboard = () => {
               width: 110,
               render: (v: number) =>
                 v > 0 ? (
-                  <Tag color="warning">{v} máy</Tag>
+                  <Tag color="warning">{v} {unitMachine}</Tag>
                 ) : (
                   <span className="text-gray-300">0</span>
                 ),
             },
             {
-              title: 'Thao tác',
+              title: tr('Thao tác', 'Actions', '操作'),
               key: 'actions',
               align: 'right',
               width: 190,
@@ -1509,7 +1532,7 @@ const Dashboard = () => {
                     size="small"
                     onClick={() => showFactoryDeptMachines(r.factoryName, r.departmentName)}
                   >
-                    Chi tiết
+                    {tr('Chi tiết', 'Details', '詳細')}
                   </Button>
                   <Button
                     size="small"
@@ -1535,10 +1558,10 @@ const Dashboard = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-slate-700">
                 <ToolOutlined className="text-indigo-600" />
-                <span>Nhật ký Tự động Phát hiện Thay đổi Phần cứng Gần đây</span>
+                <span>{tr('Nhật ký Tự động Phát hiện Thay đổi Phần cứng Gần đây', 'Recent Auto-Detected Hardware Changes', '最近のハードウェア構成変更自動検知ログ')}</span>
               </div>
               <Button type="link" size="small" onClick={() => showDetails('UPGRADE')}>
-                Xem tất cả ({cards.upgraded || 0})
+                {tr('Xem tất cả', 'View All', 'すべて見る')} ({cards.upgraded || 0})
               </Button>
             </div>
           }
@@ -1567,7 +1590,7 @@ const Dashboard = () => {
                     <div className="text-xs text-slate-700 leading-relaxed">{log.description}</div>
                   </div>
                   <div className="text-[11px] text-gray-400 shrink-0 font-mono">
-                    {log.startDate ? new Date(log.startDate).toLocaleString('vi-VN') : ''}
+                    {log.startDate ? new Date(log.startDate).toLocaleString(dateLocale) : ''}
                   </div>
                 </div>
               ))}
@@ -1575,7 +1598,7 @@ const Dashboard = () => {
           ) : (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="Chưa có biến động tháo lắp linh kiện nào trong 60 ngày qua"
+              description={tr('Chưa có biến động tháo lắp linh kiện nào trong 60 ngày qua', 'No hardware component changes detected in the last 60 days', '過去60日間にハードウェア部品の変更はありません')}
             />
           )}
         </Card>
@@ -1585,7 +1608,7 @@ const Dashboard = () => {
           title={
             <div className="flex items-center gap-2 font-bold text-slate-700">
               <AlertOutlined className="text-amber-500" />
-              <span>Hạng mục Cần IT Kiểm tra Ngay</span>
+              <span>{tr('Hạng mục Cần IT Kiểm tra Ngay', 'Priority IT Action Items', '至急IT確認が必要な項目')}</span>
             </div>
           }
           bordered={false}
@@ -1598,14 +1621,14 @@ const Dashboard = () => {
             >
               <div>
                 <div className="font-bold text-rose-800 text-sm flex items-center gap-1.5">
-                  <WarningOutlined className="text-rose-600" /> Cảnh báo S.M.A.R.T & Quá tải
+                  <WarningOutlined className="text-rose-600" /> {tr('Cảnh báo S.M.A.R.T & Quá tải', 'S.M.A.R.T & Overload Alerts', 'S.M.A.R.T・高負荷アラート')}
                 </div>
                 <div className="text-xs text-rose-700 mt-0.5">
-                  Có <b>{healthCrit + healthWarn} máy</b> báo lỗi ổ cứng, đầy phân vùng hoặc RAM cao.
+                  <b>{healthCrit + healthWarn} {unitMachine}</b> {tr('báo lỗi ổ cứng, đầy phân vùng hoặc RAM cao.', 'with disk S.M.A.R.T warnings, full volume, or high RAM.', 'でディスク異常・容量不足・高メモリを検知。')}
                 </div>
               </div>
               <Button size="small" danger>
-                Kiểm tra
+                {tr('Kiểm tra', 'Inspect', '確認')}
               </Button>
             </div>
 
@@ -1615,14 +1638,14 @@ const Dashboard = () => {
             >
               <div>
                 <div className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
-                  <DisconnectOutlined className="text-amber-600" /> Máy mất kết nối Agent
+                  <DisconnectOutlined className="text-amber-600" /> {tr('Máy mất kết nối Agent', 'Offline Agent Endpoints', 'エージェント未接続端末')}
                 </div>
                 <div className="text-xs text-amber-800 mt-0.5">
-                  Có <b>{cards.offline7d || 0} máy</b> quá 7 ngày chưa gửi thông tin về hệ thống.
+                  <b>{cards.offline7d || 0} {unitMachine}</b> {tr('quá 7 ngày chưa gửi thông tin về hệ thống.', 'have not synced for over 7 days.', 'が7日以上データ未同期です。')}
                 </div>
               </div>
               <Button size="small" className="border-amber-400 text-amber-700">
-                Rà soát
+                {tr('Rà soát', 'Review', '精査')}
               </Button>
             </div>
 
@@ -1632,15 +1655,15 @@ const Dashboard = () => {
             >
               <div>
                 <div className="font-bold text-purple-900 text-sm flex items-center gap-1.5">
-                  <SafetyCertificateOutlined className="text-purple-600" /> Bản quyền Windows / Key
+                  <SafetyCertificateOutlined className="text-purple-600" /> {tr('Bản quyền Windows / Key', 'Windows / License Keys', 'Windows・キーライセンス')}
                 </div>
                 <div className="text-xs text-purple-800 mt-0.5">
-                  Có <b>{cards.unlicensedOs || 0} máy</b> chưa kích hoạt Windows &{' '}
-                  <b>{cards.expiringKeys || 0} key</b> sắp hết hạn.
+                  <b>{cards.unlicensedOs || 0} {unitMachine}</b> {tr('chưa kích hoạt Windows &', 'unlicensed Windows &', '未認証Windows・')}{' '}
+                  <b>{cards.expiringKeys || 0} key</b> {tr('sắp hết hạn.', 'expiring soon.', '期限間近。')}
                 </div>
               </div>
               <Button size="small" className="border-purple-400 text-purple-700">
-                Xem
+                {tr('Xem', 'View', '表示')}
               </Button>
             </div>
 
@@ -1650,15 +1673,15 @@ const Dashboard = () => {
             >
               <div>
                 <div className="font-bold text-blue-900 text-sm flex items-center gap-1.5">
-                  <CheckCircleOutlined className="text-blue-600" /> Kế hoạch Nâng cấp RAM/SSD
+                  <CheckCircleOutlined className="text-blue-600" /> {tr('Kế hoạch Nâng cấp RAM/SSD', 'RAM / SSD Upgrade Plan', 'RAM・SSD増設計画')}
                 </div>
                 <div className="text-xs text-blue-800 mt-0.5">
-                  Có <b>{cards.lowRam || 0} máy</b> RAM &lt; 8GB & <b>{hddOnlyCount} máy</b> chạy HDD cơ.
+                  <b>{cards.lowRam || 0} {unitMachine}</b> RAM &lt; 8GB & <b>{hddOnlyCount} {unitMachine}</b> {tr('chạy HDD cơ.', 'running HDD only.', 'がHDDのみ稼働。')}
                 </div>
               </div>
-              <AntTooltip title="Mở danh sách và xuất file Excel đề xuất nâng cấp">
+              <AntTooltip title={tr('Mở danh sách và xuất file Excel đề xuất nâng cấp', 'Open list and export upgrade Excel report', 'リストを開いて増設提案Excelを出力')}>
                 <Button size="small" type="primary" ghost>
-                  Danh sách
+                  {tr('Danh sách', 'List', '一覧')}
                 </Button>
               </AntTooltip>
             </div>
@@ -1684,7 +1707,7 @@ const Dashboard = () => {
             </div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               <Input
-                placeholder="Tìm tên máy, IP, người dùng..."
+                placeholder={tr('Tìm tên máy, IP, người dùng...', 'Search hostname, IP, user...', '端末名・IP・利用者で検索...')}
                 prefix={<SearchOutlined className="text-gray-400" />}
                 value={modalSearchText}
                 onChange={(e) => setModalSearchText(e.target.value)}
@@ -1697,7 +1720,7 @@ const Dashboard = () => {
                 onClick={exportToExcel}
                 className="bg-green-600 hover:!bg-green-700 border-none"
               >
-                Xuất Excel ({getFilteredModalData().length})
+                {tr('Xuất Excel', 'Export Excel', 'Excel出力')} ({getFilteredModalData().length})
               </Button>
             </div>
           </div>
@@ -1717,7 +1740,7 @@ const Dashboard = () => {
             }}
             className="rounded-lg px-6"
           >
-            Đóng
+            {tr('Đóng', 'Close', '閉じる')}
           </Button>
         }
         width="min(96vw, 1020px)"
@@ -1734,7 +1757,7 @@ const Dashboard = () => {
             size="middle"
             className="border border-gray-100 rounded-lg overflow-hidden"
             rowClassName="hover:bg-slate-50 transition-colors"
-            locale={{ emptyText: <Empty description="Không có thiết bị nào trong danh sách này" /> }}
+            locale={{ emptyText: <Empty description={tr('Không có thiết bị nào trong danh sách này', 'No devices found in this list', '該当する機器はありません')} /> }}
           />
         </div>
       </Modal>

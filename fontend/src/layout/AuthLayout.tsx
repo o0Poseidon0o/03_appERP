@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTheme } from '../contexts/ThemeContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useBranding } from '../hooks/useBranding';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import { Typography } from 'antd';
 import { ReconciliationOutlined } from '@ant-design/icons';
 
@@ -16,6 +18,7 @@ interface AuthLayoutProps {
 
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) => {
   const { isDarkMode } = useTheme();
+  const { t } = useLanguage();
   const branding = useBranding();
   const shortMark = (branding.companyName || 'E').trim().charAt(0).toUpperCase();
 
@@ -54,7 +57,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
           </div>
           <h1 className="text-4xl xl:text-5xl font-bold mb-6 leading-tight tracking-tight">
             {branding.appTitle} <br/> 
-            <span className="text-blue-200">Quản trị Thông minh</span>
+            <span className="text-blue-200">{t('auth.smartManagement')}</span>
           </h1>
           <p className="text-lg text-slate-200/90 leading-relaxed mb-12 max-w-lg">
             {branding.companySubtitle}
@@ -64,7 +67,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
                 <ReconciliationOutlined className="text-3xl text-blue-300 opacity-80" />
                 <div>
                     <p className="italic text-gray-100 text-base font-light">
-                        "Chất lượng không chỉ là mục tiêu, đó là sự đảm bảo trong từng chi tiết."
+                        "{t('auth.quote')}"
                     </p>
                     <div className="mt-4 flex items-center gap-3 border-t border-white/10 pt-3">
                         <div className="flex flex-col">
@@ -80,6 +83,9 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
 
       {/* --- CỘT PHẢI (Đã chỉnh sửa Container) --- */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center items-center p-6 sm:p-12 relative">
+        <div className="absolute top-4 right-4 z-20">
+          <LanguageSwitcher dark={isDarkMode} />
+        </div>
         
         {/* Container cho form */}
         <div className={`w-full max-w-105 p-8 rounded-2xl transition-all duration-300 ${formCardBg} ${formCardShadow}`}>

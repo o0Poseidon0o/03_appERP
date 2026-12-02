@@ -3,6 +3,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useHasPermission } from '../hooks/useHasPermission'; // Sử dụng hook đã có
 import { Result, Button } from 'antd';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface RoleRouteProps {
   allowedRoles?: string[];      // Danh sách các Role được phép vào
@@ -12,6 +13,7 @@ interface RoleRouteProps {
 const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, requiredPermission }) => {
   const { user, token } = useAuth();
   const { hasPermission } = useHasPermission();
+  const { tr } = useLanguage();
 
   // 1. Chưa đăng nhập -> Về Login
   if (!token || !user) {
@@ -39,8 +41,12 @@ const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, requiredPermission 
       <Result
         status="403"
         title="403"
-        subTitle="Xin lỗi, bạn không có quyền truy cập vào trang này."
-        extra={<Button type="primary" onClick={() => window.location.href = "/"}>Về trang chủ</Button>}
+        subTitle={tr(
+          "Xin lỗi, bạn không có quyền truy cập vào trang này.",
+          "Sorry, you do not have permission to access this page.",
+          "申し訳ありませんが、このページへのアクセス権限がありません。"
+        )}
+        extra={<Button type="primary" onClick={() => window.location.href = "/"}>{tr("Về trang chủ", "Back to Home", "ホームへ戻る")}</Button>}
       />
     </div>
   );

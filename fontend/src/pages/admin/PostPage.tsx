@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import axiosClient from '../../api/axiosClient';
 import { useSearchParams } from 'react-router-dom';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 const { Search } = Input;
 const { Title, Paragraph } = Typography;
@@ -50,6 +51,7 @@ interface Post {
 }
 
 const PostPage: React.FC = () => {
+  const { tr, dateLocale } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const menuIdParam = searchParams.get('menuId');
 
@@ -124,13 +126,13 @@ const PostPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-2 sm:px-4 py-4 sm:py-8 bg-[#f0f2f5] min-h-screen">
       {/* HEADER TRANG TIN TỨC */}
       <div className="mb-6 sm:mb-10 text-center">
-          <Title level={1} className="!text-2xl sm:!text-4xl" style={{ color: '#001529', fontWeight: 800 }}>PORTAL TIN TỨC</Title>
+          <Title level={1} className="!text-2xl sm:!text-4xl" style={{ color: '#001529', fontWeight: 800 }}>{tr('PORTAL TIN TỨC', 'NEWS PORTAL', '社内ニュースポータル')}</Title>
           <Paragraph style={{ fontSize: '1.1rem', color: '#595959' }}>
-            Không gian cập nhật thông tin và hoạt động nội bộ dành cho nhân viên
+            {tr('Không gian cập nhật thông tin và hoạt động nội bộ dành cho nhân viên', 'Stay updated with internal announcements and company activities', '社内のお知らせや最新情報を共有する従業員向けポータル')}
           </Paragraph>
           <div className="max-w-2xl mx-auto mt-6">
               <Search 
-                  placeholder="Tìm kiếm bài viết, thông báo..." 
+                  placeholder={tr('Tìm kiếm bài viết, thông báo...', 'Search articles, announcements...', '記事やお知らせを検索...')} 
                   allowClear 
                   enterButton={<SearchOutlined />}
                   size="large"
@@ -147,7 +149,7 @@ const PostPage: React.FC = () => {
               onChange={setActiveMenuId} 
               centered
               items={[
-                { key: 'all', label: <span className="px-4 font-bold uppercase tracking-wider">Tất cả tin tức</span> },
+                { key: 'all', label: <span className="px-4 font-bold uppercase tracking-wider">{tr('Tất cả tin tức', 'All News', 'すべてのお知らせ')}</span> },
                 ...menus.map(m => ({ key: String(m.id), label: <span className="px-4 font-bold uppercase tracking-wider">{m.title}</span> }))
               ]}
               tabBarStyle={{ marginBottom: 0 }}
@@ -158,10 +160,10 @@ const PostPage: React.FC = () => {
       <div className="min-h-[500px]">
           {loading ? (
               <div className="text-center py-20 bg-white rounded-2xl border border-dashed">
-                <p className="animate-pulse text-indigo-500 font-semibold">Đang tải bản tin...</p>
+                <p className="animate-pulse text-indigo-500 font-semibold">{tr('Đang tải bản tin...', 'Loading news...', 'お知らせを読み込み中...')}</p>
               </div>
           ) : filteredPosts.length === 0 ? (
-              <Empty description="Không có tin tức nào phù hợp với tìm kiếm của bạn" className="py-20 bg-white rounded-2xl shadow-sm" />
+              <Empty description={tr('Không có tin tức nào phù hợp với tìm kiếm của bạn', 'No news articles match your search', '検索条件に一致するお知らせはありません')} className="py-20 bg-white rounded-2xl shadow-sm" />
           ) : (
               <List
                   grid={{ gutter: 24, xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
@@ -195,11 +197,11 @@ const PostPage: React.FC = () => {
                                     {/* PHẦN HIỂN THỊ PHÂN LOẠI PHÒNG BAN */}
                                     {item.isPublic ? (
                                       <Tag icon={<GlobalOutlined />} color="green" className="m-0 border-none font-bold shadow-md rounded-md px-3 py-1 uppercase text-[10px]">
-                                        Công khai
+                                        {tr('Công khai', 'Public', '全体公開')}
                                       </Tag>
                                     ) : (
                                       <Tag icon={<TeamOutlined />} color="orange" className="m-0 border-none font-bold shadow-md rounded-md px-3 py-1 uppercase text-[10px]">
-                                        Nội bộ: {item.targets?.map(t => t.department.name).join(', ')}
+                                        {tr('Nội bộ', 'Internal', '部署限定')}: {item.targets?.map(t => t.department.name).join(', ')}
                                       </Tag>
                                     )}
                                   </div>
@@ -209,7 +211,7 @@ const PostPage: React.FC = () => {
                               <div className="flex flex-col h-full">
                                   <Space className="text-[11px] text-gray-400 mb-3 font-semibold uppercase tracking-tighter">
                                     <span><UserOutlined /> {item.author?.fullName}</span>
-                                    <span><CalendarOutlined /> {new Date(item.createdAt).toLocaleDateString('vi-VN')}</span>
+                                    <span><CalendarOutlined /> {new Date(item.createdAt).toLocaleDateString(dateLocale)}</span>
                                   </Space>
 
                                   <Title level={4} className="mb-3 leading-snug hover:text-indigo-600 transition-colors line-clamp-2" style={{ height: '52px', fontSize: '1.2rem' }}>
@@ -217,7 +219,7 @@ const PostPage: React.FC = () => {
                                   </Title>
 
                                   <Paragraph 
-                                    ellipsis={{ rows: 3, expandable: true, symbol: 'Xem thêm' }}
+                                    ellipsis={{ rows: 3, expandable: true, symbol: tr('Xem thêm', 'Read more', '続きを読む') }}
                                     className="text-gray-500 mb-4 text-[14px] leading-relaxed news-content-display"
                                   >
                                     <div dangerouslySetInnerHTML={{ __html: item.content }} />
@@ -245,13 +247,13 @@ const PostPage: React.FC = () => {
                                             {docs.map((doc, idx) => (
                                                 <Tooltip title={doc.name} key={idx}>
                                                   <a href={getFullUrl(doc.path)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 bg-red-50 text-red-600 px-3 py-1 rounded-full text-[12px] border border-red-100 hover:bg-red-600 hover:text-white transition-all no-underline">
-                                                      <FilePdfOutlined /> <span>Tài liệu</span>
+                                                      <FilePdfOutlined /> <span>{tr('Tài liệu', 'Document', '資料')}</span>
                                                   </a>
                                                 </Tooltip>
                                             ))}
                                             {links.map((link, idx) => (
                                                 <a key={idx} href={getFullUrl(link.path)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-[12px] border border-indigo-100 hover:bg-indigo-600 hover:text-white transition-all no-underline">
-                                                    <GlobalOutlined /> <span>Liên kết</span>
+                                                    <GlobalOutlined /> <span>{tr('Liên kết', 'Link', 'リンク')}</span>
                                                 </a>
                                             ))}
                                         </div>

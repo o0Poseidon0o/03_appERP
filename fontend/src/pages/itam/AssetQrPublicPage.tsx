@@ -27,6 +27,9 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import axiosClient from '../../api/axiosClient';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { useBranding } from '../../hooks/useBranding';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
 
 const JEDEC_RAM_BRAND_MAP: Record<string, string> = {
   '04CD': 'G.Skill',
@@ -96,6 +99,8 @@ const formatRamManufacturer = (rawMfg?: string): string => {
 const AssetQrPublicPage: React.FC = () => {
   const { code } = useParams<{ code: string }>();
   const navigate = useNavigate();
+  const { tr, dateLocale } = useLanguage();
+  const branding = useBranding();
   const [asset, setAsset] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -128,7 +133,7 @@ const AssetQrPublicPage: React.FC = () => {
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-4">
         <Spin size="large" />
         <span className="mt-3 text-slate-600 text-sm">
-          Đang tải hồ sơ thiết bị & phần mềm...
+          {tr('Đang tải hồ sơ thiết bị & phần mềm...', 'Loading device & software profile...', '機器・ソフトウェア情報を読み込み中...')}
         </span>
       </div>
     );
@@ -138,14 +143,14 @@ const AssetQrPublicPage: React.FC = () => {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 p-4">
         <Card className="max-w-md w-full text-center rounded-2xl shadow">
-          <Empty description={errorMsg || 'Không tìm thấy thiết bị'} />
+          <Empty description={errorMsg || tr('Không tìm thấy thiết bị', 'Device not found', '機器が見つかりません')} />
           <Button
             type="primary"
             className="mt-4"
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate('/itam')}
           >
-            Về trang Quản lý Thiết bị
+            {tr('Về trang Quản lý Thiết bị', 'Back to IT Assets', 'IT資産一覧へ戻る')}
           </Button>
         </Card>
       </div>
@@ -164,21 +169,21 @@ const AssetQrPublicPage: React.FC = () => {
     overallStatus: asset.status === 'BROKEN' ? 'CRITICAL' : isLowRam ? 'WARNING' : 'GOOD',
     overallText:
       asset.status === 'BROKEN'
-        ? 'Thiết bị đang báo hỏng'
+        ? tr('Thiết bị đang báo hỏng', 'Device reported broken', '故障報告中')
         : isLowRam
-        ? 'RAM thấp (<= 4GB - Khuyên nâng cấp)'
-        : 'Phần cứng hoạt động Tốt',
-    cpu: specs.cpu ? { status: 'GOOD', statusText: 'Hoạt động ổn định' } : null,
+        ? tr('RAM thấp (<= 4GB - Khuyên nâng cấp)', 'Low RAM (<= 4GB - Upgrade advised)', '低RAM（4GB以下・増設推奨）')
+        : tr('Phần cứng hoạt động Tốt', 'Hardware Healthy', 'ハードウェア正常'),
+    cpu: specs.cpu ? { status: 'GOOD', statusText: tr('Hoạt động ổn định', 'Stable', '安定稼働') } : null,
     ram: specs.ram
       ? {
           status: isLowRam ? 'WARNING' : 'GOOD',
-          statusText: isLowRam ? 'RAM thấp' : 'Tốt',
+          statusText: isLowRam ? tr('RAM thấp', 'Low RAM', '低RAM') : tr('Tốt', 'Good', '正常'),
         }
       : null,
     diskStatus: 'GOOD',
     diskText: '✓ S.M.A.R.T OK',
     logicalVolumes: [],
-    alerts: isLowRam ? [`Máy chỉ có ${specs.ram} RAM, khuyên nâng cấp lên >= 8GB`] : [],
+    alerts: isLowRam ? [tr(`Máy chỉ có ${specs.ram} RAM, khuyên nâng cấp lên >= 8GB`, `Only ${specs.ram} RAM installed, upgrade to >= 8GB advised`, `RAM容量が${specs.ram}のみです（8GB以上推奨）`)] : [],
   };
   const assignedLicenses: any[] = asset.safeLicenses || [];
   const components: any[] = asset.components || [];
@@ -195,11 +200,11 @@ const AssetQrPublicPage: React.FC = () => {
   );
 
   const statusTextMap: Record<string, string> = {
-    NEW: 'Mới',
-    IN_USE: 'Đang sử dụng',
-    BROKEN: 'Đang hỏng',
-    REPAIR: 'Đang sửa chữa',
-    DISPOSED: 'Đã thanh lý',
+    NEW: tr('Mới', 'New', '新規'),
+    IN_USE: tr('Đang sử dụng', 'In Use', '使用中'),
+    BROKEN: tr('Đang hỏng', 'Broken', '故障中'),
+    REPAIR: tr('Đang sửa chữa', 'Under Repair', '修理中'),
+    DISPOSED: tr('Đã thanh lý', 'Disposed', '廃棄済'),
   };
 
   return (
@@ -214,7 +219,7 @@ const AssetQrPublicPage: React.FC = () => {
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wider text-blue-200 font-semibold">
-                  Hồ sơ Thiết bị CNTT (TOWA ITAM)
+                  {tr('Hồ sơ Thiết bị CNTT', 'IT Asset Profile', 'IT機器詳細プロフィール')} ({branding.qrLabelHeader})
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold m-0 text-white font-mono">
                   {asset.name}
@@ -225,30 +230,33 @@ const AssetQrPublicPage: React.FC = () => {
                 </div>
               </div>
             </div>
-            <Tag color="cyan" className="m-0 font-bold">
-              {statusTextMap[asset.status] || asset.status}
-            </Tag>
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <LanguageSwitcher compact />
+              <Tag color="cyan" className="m-0 font-bold">
+                {statusTextMap[asset.status] || asset.status}
+              </Tag>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4 pt-3 border-t border-white/15 text-xs">
             <div>
-              <div className="text-blue-200">Người sử dụng:</div>
+              <div className="text-blue-200">{tr('Người sử dụng', 'Assigned User', '利用者')}:</div>
               <div className="font-semibold truncate">
                 <UserOutlined className="mr-1" />
                 {asset.users?.map((u: any) => u.fullName).join(', ') ||
                   asset.domainUser ||
-                  'Chưa cấp phát'}
+                  tr('Chưa cấp phát', 'Unallocated', '未配布')}
               </div>
             </div>
             <div>
-              <div className="text-blue-200">Vị trí / Phòng ban:</div>
+              <div className="text-blue-200">{tr('Vị trí / Phòng ban', 'Factory / Department', '工場・部署')}:</div>
               <div className="font-semibold truncate">
                 {asset.factory?.name || '-'}{' '}
                 {asset.department ? `/ ${asset.department.name}` : ''}
               </div>
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <div className="text-blue-200">Địa chỉ IP / MAC:</div>
+              <div className="text-blue-200">{tr('Địa chỉ IP / MAC', 'IP / MAC Address', 'IP・MACアドレス')}:</div>
               <div className="font-mono font-semibold">
                 <GlobalOutlined className="mr-1" />
                 {asset.ipAddress || 'N/A'}{' '}
@@ -265,7 +273,7 @@ const AssetQrPublicPage: React.FC = () => {
           title={
             <div className="flex items-center gap-2 text-indigo-700 font-bold">
               <SafetyCertificateOutlined />
-              <span>Hệ điều hành & Bản quyền trên máy</span>
+              <span>{tr('Hệ điều hành & Bản quyền trên máy', 'Operating System & Licenses', 'OS・ライセンス状況')}</span>
             </div>
           }
         >
@@ -280,14 +288,14 @@ const AssetQrPublicPage: React.FC = () => {
                 )}
                 <div>
                   <div className="font-bold text-slate-800">
-                    {asset.osName || 'Chưa rõ Hệ điều hành'}{' '}
+                    {asset.osName || tr('Chưa rõ Hệ điều hành', 'Unknown OS', 'OS不明')}{' '}
                     {asset.osVersion ? `(${asset.osVersion})` : ''}
                   </div>
                   {osLic && (
                     <div className="text-xs text-gray-500">
-                      Kênh: <b>{osLic.channel || 'OEM/Retail'}</b>
-                      {osLic.partialKey ? ` • Mã cuối Key: ***** - ${osLic.partialKey}` : ''}
-                      {osLic.oemKey ? ` • Có Key OEM BIOS` : ''}
+                      {tr('Kênh', 'Channel', 'チャネル')}: <b>{osLic.channel || 'OEM/Retail'}</b>
+                      {osLic.partialKey ? ` • Key: ***** - ${osLic.partialKey}` : ''}
+                      {osLic.oemKey ? ` • OEM BIOS Key` : ''}
                     </div>
                   )}
                 </div>
@@ -295,15 +303,15 @@ const AssetQrPublicPage: React.FC = () => {
               <div>
                 {osLic?.status === 'LICENSED' ? (
                   <Tag color="success" icon={<CheckCircleOutlined />} className="m-0">
-                    Windows Đã kích hoạt Bản quyền
+                    {tr('Windows Đã kích hoạt Bản quyền', 'Windows Licensed', 'Windowsライセンス認証済')}
                   </Tag>
                 ) : osLic?.status === 'UNLICENSED' ? (
                   <Tag color="warning" icon={<WarningOutlined />} className="m-0">
-                    Chưa kích hoạt / Chưa quét
+                    {tr('Chưa kích hoạt / Chưa quét', 'Unlicensed / Not Scanned', '未認証・未スキャン')}
                   </Tag>
                 ) : (
                   <Tag color="blue" className="m-0">
-                    Hệ điều hành đang hoạt động
+                    {tr('Hệ điều hành đang hoạt động', 'OS Active', 'OS稼働中')}
                   </Tag>
                 )}
               </div>
@@ -314,12 +322,12 @@ const AssetQrPublicPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-lg border">
                 <div>
                   <div className="font-bold text-slate-800">
-                    Bản quyền Office trên máy: {officeLic.productName}
+                    {tr('Bản quyền Office trên máy', 'Detected Office License', '検出されたOfficeライセンス')}: {officeLic.productName}
                   </div>
                   <div className="text-xs text-gray-500">
-                    Loại: <b>{officeLic.channel}</b>
+                    {tr('Loại', 'Channel', '種別')}: <b>{officeLic.channel}</b>
                     {officeLic.partialKey
-                      ? ` • Mã cuối Key: ***** - ${officeLic.partialKey}`
+                      ? ` • Key: ***** - ${officeLic.partialKey}`
                       : ''}
                   </div>
                 </div>
@@ -328,17 +336,17 @@ const AssetQrPublicPage: React.FC = () => {
                   className="m-0"
                 >
                   {officeLic.status === 'LICENSED'
-                    ? 'Đã kích hoạt'
-                    : 'Chưa kích hoạt'}
+                    ? tr('Đã kích hoạt', 'Activated', '認証済')
+                    : tr('Chưa kích hoạt', 'Not Activated', '未認証')}
                 </Tag>
               </div>
             )}
 
-            {/* Các bản quyền phần mềm Agent quét được trực tiếp trên máy (Kaspersky, AutoCAD, Office...) */}
+            {/* Các bản quyền phần mềm Agent quét được trực tiếp trên máy */}
             {scannedSwLicenses.length > 0 && (
               <div className="pt-1">
                 <div className="text-xs font-semibold text-gray-500 mb-1.5">
-                  Bản quyền Phần mềm phát hiện trực tiếp trên máy ({scannedSwLicenses.length}):
+                  {tr('Bản quyền Phần mềm phát hiện trực tiếp trên máy', 'Detected Local Software Licenses', '端末内で検出されたソフトライセンス')} ({scannedSwLicenses.length}):
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {scannedSwLicenses.map((slic: any, idx: number) => (
@@ -360,7 +368,7 @@ const AssetQrPublicPage: React.FC = () => {
                         className="m-0 text-[10px]"
                       >
                         {slic.statusText ||
-                          (slic.status === 'LICENSED' ? 'Đã kích hoạt' : 'Cảnh báo')}
+                          (slic.status === 'LICENSED' ? tr('Đã kích hoạt', 'Licensed', '認証済') : tr('Cảnh báo', 'Warning', '警告'))}
                       </Tag>
                     </div>
                   ))}
@@ -368,11 +376,11 @@ const AssetQrPublicPage: React.FC = () => {
               </div>
             )}
 
-            {/* Các Key Bản quyền cấp phát từ hệ thống ERP (Kaspersky, Office, Windows, AutoCAD...) */}
+            {/* Các Key Bản quyền cấp phát từ hệ thống ERP */}
             {assignedLicenses.length > 0 && (
               <div className="pt-1">
                 <div className="text-xs font-semibold text-gray-500 mb-1.5">
-                  Key Bản quyền được cấp phát trên hệ thống ({assignedLicenses.length}):
+                  {tr('Key Bản quyền được cấp phát trên hệ thống', 'ERP Assigned License Keys', 'ERP割当ライセンスキー')} ({assignedLicenses.length}):
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {assignedLicenses.map((lic: any) => (
@@ -390,8 +398,8 @@ const AssetQrPublicPage: React.FC = () => {
                       </div>
                       <Tag color="geekblue" className="m-0 text-[11px]">
                         {lic.expiredAt
-                          ? `HSD: ${new Date(lic.expiredAt).toLocaleDateString('vi-VN')}`
-                          : 'Vĩnh viễn'}
+                          ? `${tr('HSD', 'Exp', '期限')}: ${new Date(lic.expiredAt).toLocaleDateString(dateLocale)}`
+                          : tr('Vĩnh viễn', 'Perpetual', '永続')}
                       </Tag>
                     </div>
                   ))}
@@ -401,7 +409,7 @@ const AssetQrPublicPage: React.FC = () => {
           </div>
         </Card>
 
-        {/* 2. CẤU HÌNH & SỨC KHỎE PHẦN CỨNG (CPU, RAM, Ổ CỨNG S.M.A.R.T) */}
+        {/* 2. CẤU HÌNH & SỨC KHỎE PHẦN CỨNG */}
         <Card
           size="small"
           className="rounded-xl shadow-sm"
@@ -409,7 +417,7 @@ const AssetQrPublicPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-blue-700 font-bold">
                 <HddOutlined />
-                <span>Cấu hình & Sức khỏe Phần cứng (CPU / RAM / Ổ cứng)</span>
+                <span>{tr('Cấu hình & Sức khỏe Phần cứng (CPU / RAM / Ổ cứng)', 'Hardware Specs & Health (CPU / RAM / Storage)', 'ハードウェア構成・健全性（CPU/RAM/ストレージ）')}</span>
               </div>
               {hwHealth && (
                 <Tag
@@ -429,10 +437,11 @@ const AssetQrPublicPage: React.FC = () => {
                   }
                   className="m-0 font-semibold"
                 >
-                  {hwHealth.overallText ||
-                    (hwHealth.overallStatus === 'GOOD'
-                      ? 'Phần cứng hoạt động Tốt'
-                      : 'Cần kiểm tra phần cứng')}
+                  {hwHealth.overallStatus === 'CRITICAL'
+                    ? tr('Lỗi phần cứng nghiêm trọng', 'Critical Hardware Issue', '重大なハードウェア異常')
+                    : hwHealth.overallStatus === 'WARNING'
+                    ? tr('Cần kiểm tra phần cứng', 'Hardware Attention Needed', 'ハードウェア要注意')
+                    : tr('Phần cứng hoạt động Tốt', 'Hardware Healthy', 'ハードウェア正常')}
                 </Tag>
               )}
             </div>
@@ -440,7 +449,7 @@ const AssetQrPublicPage: React.FC = () => {
         >
           {hwHealth?.alerts?.length > 0 && (
             <div className="mb-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
-              <div className="font-bold">⚠️ Cảnh báo Sức khỏe Phần cứng:</div>
+              <div className="font-bold">⚠️ {tr('Cảnh báo Sức khỏe Phần cứng', 'Hardware Health Alerts', 'ハードウェア健全性警告')}:</div>
               {hwHealth.alerts.map((al: string, idx: number) => (
                 <div key={idx}>• {al}</div>
               ))}
@@ -450,7 +459,7 @@ const AssetQrPublicPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
             <div className="bg-slate-50 p-2.5 rounded-lg border">
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 text-xs">Vi xử lý (CPU)</span>
+                <span className="text-gray-400 text-xs">{tr('Vi xử lý (CPU)', 'Processor (CPU)', 'プロセッサ (CPU)')}</span>
                 {hwHealth?.cpu && (
                   <Tag
                     color={
@@ -463,7 +472,7 @@ const AssetQrPublicPage: React.FC = () => {
                     className="m-0 text-[10px]"
                   >
                     {hwHealth.cpu.status === 'GOOD'
-                      ? `✓ Tốt (Tải ${hwHealth.cpu.loadPercent ?? 0}%)`
+                      ? `✓ ${tr('Tốt', 'Good', '正常')} (${tr('Tải', 'Load', '負荷')} ${hwHealth.cpu.loadPercent ?? 0}%)`
                       : hwHealth.cpu.statusText}
                   </Tag>
                 )}
@@ -473,23 +482,23 @@ const AssetQrPublicPage: React.FC = () => {
               </div>
               {hwHealth?.cpu && (
                 <div className="text-[11px] text-gray-500 mt-1">
-                  Số nhân: <b>{hwHealth.cpu.cores} Cores / {hwHealth.cpu.threads} Threads</b>
-                  {hwHealth.cpu.temperatureC ? ` • Nhiệt độ: ${hwHealth.cpu.temperatureC}°C` : ''}
+                  {tr('Số nhân', 'Cores', 'コア数')}: <b>{hwHealth.cpu.cores} Cores / {hwHealth.cpu.threads} Threads</b>
+                  {hwHealth.cpu.temperatureC ? ` • ${tr('Nhiệt độ', 'Temp', '温度')}: ${hwHealth.cpu.temperatureC}°C` : ''}
                 </div>
               )}
             </div>
 
             <div className="bg-slate-50 p-2.5 rounded-lg border">
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 text-xs">Bộ nhớ RAM</span>
+                <span className="text-gray-400 text-xs">{tr('Bộ nhớ RAM', 'Memory (RAM)', 'メモリ (RAM)')}</span>
                 {hwHealth?.ram && (
                   <Tag
                     color={hwHealth.ram.status === 'GOOD' ? 'success' : 'warning'}
                     className="m-0 text-[10px]"
                   >
                     {hwHealth.ram.status === 'GOOD'
-                      ? `✓ Tốt (Đang dùng ${hwHealth.ram.usagePercent}%)`
-                      : `⚠️ Đầy RAM (${hwHealth.ram.usagePercent}%)`}
+                      ? `✓ ${tr('Tốt', 'Good', '正常')} (${tr('Dùng', 'Used', '使用')} ${hwHealth.ram.usagePercent}%)`
+                      : `⚠️ ${tr('Đầy RAM', 'High RAM', '高使用率')} (${hwHealth.ram.usagePercent}%)`}
                   </Tag>
                 )}
               </div>
@@ -507,7 +516,7 @@ const AssetQrPublicPage: React.FC = () => {
                 })()}
                 {hwHealth?.ram && (
                   <span className="text-xs font-normal text-gray-500 ml-1">
-                    (Trống {hwHealth.ram.freeGB} GB / {hwHealth.ram.totalGB} GB)
+                    ({tr('Trống', 'Free', '空き')} {hwHealth.ram.freeGB} GB / {hwHealth.ram.totalGB} GB)
                   </span>
                 )}
               </div>
@@ -534,7 +543,7 @@ const AssetQrPublicPage: React.FC = () => {
             {hwHealth?.battery?.hasBattery && (
               <div className="bg-slate-50 p-2.5 rounded-lg border">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-400 text-xs">🔋 Pin Laptop (Tuổi thọ & Số lần sạc)</span>
+                  <span className="text-gray-400 text-xs">🔋 {tr('Pin Laptop (Tuổi thọ & Số lần sạc)', 'Laptop Battery (Health & Cycles)', 'バッテリー（寿命・充放電回数）')}</span>
                   <Tag
                     color={
                       hwHealth.battery.status === 'CRITICAL'
@@ -546,23 +555,23 @@ const AssetQrPublicPage: React.FC = () => {
                     className="m-0 text-[10px]"
                   >
                     {hwHealth.battery.status === 'CRITICAL'
-                      ? `🪫 Cần thay pin (Chai ${hwHealth.battery.wearLevelPercent ?? '?'}%)`
+                      ? `🪫 ${tr('Cần thay pin', 'Replace Battery', '要交換')} (${tr('Chai', 'Wear', '劣化')} ${hwHealth.battery.wearLevelPercent ?? '?'}%)`
                       : hwHealth.battery.status === 'WARNING'
-                      ? `⚠️ Chai ${hwHealth.battery.wearLevelPercent ?? '?'}%`
-                      : `✓ Pin Tốt (${hwHealth.battery.healthPercent ?? 100}%)`}
+                      ? `⚠️ ${tr('Chai', 'Wear', '劣化')} ${hwHealth.battery.wearLevelPercent ?? '?'}%`
+                      : `✓ ${tr('Pin Tốt', 'Healthy', '正常')} (${hwHealth.battery.healthPercent ?? 100}%)`}
                   </Tag>
                 </div>
                 <div className="font-bold text-slate-800 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span>
-                    Tuổi thọ:{' '}
+                    {tr('Tuổi thọ', 'Health', '寿命')}:{' '}
                     {hwHealth.battery.healthPercent != null
-                      ? `${hwHealth.battery.healthPercent}% (Chai ${hwHealth.battery.wearLevelPercent}%)`
+                      ? `${hwHealth.battery.healthPercent}% (${tr('Chai', 'Wear', '劣化')} ${hwHealth.battery.wearLevelPercent}%)`
                       : 'N/A'}
                   </span>
                   <span className="text-xs font-semibold text-blue-700">
-                    • Chu kỳ sạc:{' '}
+                    • {tr('Chu kỳ sạc', 'Cycles', '充電回数')}:{' '}
                     {hwHealth.battery.cycleCount != null
-                      ? `${hwHealth.battery.cycleCount} lần`
+                      ? `${hwHealth.battery.cycleCount} ${tr('lần', 'cycles', '回')}`
                       : 'N/A'}
                   </span>
                 </div>
@@ -583,7 +592,7 @@ const AssetQrPublicPage: React.FC = () => {
                 <div className="text-[11px] text-gray-500 mt-1.5 flex flex-wrap justify-between gap-2">
                   {hwHealth.battery.designCapacityMWh > 0 && hwHealth.battery.fullChargeCapacityMWh > 0 && (
                     <span>
-                      Dung lượng thực / Gốc:{' '}
+                      {tr('Dung lượng thực / Gốc', 'Full / Design Cap', '満充電 / 設計容量')}:{' '}
                       <b className="font-mono text-slate-700">
                         {hwHealth.battery.fullChargeCapacityMWh.toLocaleString()} /{' '}
                         {hwHealth.battery.designCapacityMWh.toLocaleString()} mWh
@@ -592,8 +601,8 @@ const AssetQrPublicPage: React.FC = () => {
                   )}
                   {hwHealth.battery.chargePercent != null && (
                     <span>
-                      Mức pin: <b>{hwHealth.battery.chargePercent}%</b>{' '}
-                      {hwHealth.battery.isCharging ? '⚡ Đang sạc' : ''}
+                      {tr('Mức pin', 'Level', '残量')}: <b>{hwHealth.battery.chargePercent}%</b>{' '}
+                      {hwHealth.battery.isCharging ? `⚡ ${tr('Đang sạc', 'Charging', '充電中')}` : ''}
                     </span>
                   )}
                 </div>
@@ -602,7 +611,7 @@ const AssetQrPublicPage: React.FC = () => {
 
             <div className="bg-slate-50 p-2.5 rounded-lg border">
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 text-xs">Ổ cứng lưu trữ (S.M.A.R.T)</span>
+                <span className="text-gray-400 text-xs">{tr('Ổ cứng lưu trữ (S.M.A.R.T)', 'Storage Drives (S.M.A.R.T)', 'ストレージ (S.M.A.R.T)')}</span>
                 {hwHealth?.diskStatus && (
                   <Tag
                     color={
@@ -614,7 +623,11 @@ const AssetQrPublicPage: React.FC = () => {
                     }
                     className="m-0 text-[10px]"
                   >
-                    {hwHealth.diskText || '✓ S.M.A.R.T OK'}
+                    {hwHealth.diskStatus === 'CRITICAL'
+                      ? tr('🚨 Lỗi ổ cứng', '🚨 Disk Critical', '🚨 ディスク異常')
+                      : hwHealth.diskStatus === 'WARNING'
+                      ? tr('⚠️ Cảnh báo ổ đĩa', '⚠️ Disk Warning', '⚠️ ディスク警告')
+                      : '✓ S.M.A.R.T OK'}
                   </Tag>
                 )}
               </div>
@@ -662,10 +675,10 @@ const AssetQrPublicPage: React.FC = () => {
                             className="m-0 text-[10px] shrink-0"
                           >
                             {isCrit
-                              ? `🚨 Lỗi nặng${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`
+                              ? `🚨 ${tr('Lỗi nặng', 'Critical', '危険')}${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`
                               : isWarn
-                              ? `⚠️ Cảnh báo${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`
-                              : `✓ Tốt${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`}
+                              ? `⚠️ ${tr('Cảnh báo', 'Warning', '警告')}${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`
+                              : `✓ ${tr('Tốt', 'Good', '正常')}${ds.healthPercent != null ? ` (${ds.healthPercent}%)` : ''}`}
                           </Tag>
                         </div>
 
@@ -681,7 +694,7 @@ const AssetQrPublicPage: React.FC = () => {
                                     : 'text-emerald-700 border-emerald-200'
                                 }`}
                               >
-                                💚 Sức khỏe: {ds.healthPercent}%
+                                💚 {tr('Sức khỏe', 'Health', '健全性')}: {ds.healthPercent}%
                               </span>
                             )}
                             {ds.temperatureC != null && (
@@ -703,33 +716,33 @@ const AssetQrPublicPage: React.FC = () => {
                                     : 'text-emerald-700'
                                 }`}
                               >
-                                🔋 Tuổi thọ SSD: {ds.lifeRemainingPercent}%
+                                🔋 {tr('Tuổi thọ SSD', 'SSD Life', 'SSD寿命')}: {ds.lifeRemainingPercent}%
                               </span>
                             )}
                             {ds.powerOnHours != null && (
                               <span className="px-1.5 py-0.5 rounded bg-slate-50 border">
-                                ⏱️ {Number(ds.powerOnHours).toLocaleString()} giờ (
-                                {(Number(ds.powerOnHours) / 8760).toFixed(1)} năm)
+                                ⏱️ {Number(ds.powerOnHours).toLocaleString()} {tr('giờ', 'hrs', '時間')} (
+                                {(Number(ds.powerOnHours) / 8760).toFixed(1)} {tr('năm', 'yrs', '年')})
                               </span>
                             )}
                             {ds.powerCycleCount != null && (
                               <span className="px-1.5 py-0.5 rounded bg-slate-50 border">
-                                🔌 {Number(ds.powerCycleCount).toLocaleString()} lần bật
+                                🔌 {Number(ds.powerCycleCount).toLocaleString()} {tr('lần bật', 'cycles', '回起動')}
                               </span>
                             )}
                             {badTotal > 0 ? (
                               <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-300 font-bold">
-                                💥 Bad Sector: 05={ds.reallocatedSectors || 0} / C5=
+                                💥 {tr('Bad Sector', 'Bad Sectors', '不良セクタ')}: 05={ds.reallocatedSectors || 0} / C5=
                                 {ds.pendingSectors || 0} / C6={ds.uncorrectableSectors || 0}
                               </span>
                             ) : (
                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                ✓ 0 Bad Sector
+                                ✓ 0 {tr('Bad Sector', 'Bad Sectors', '不良セクタ')}
                               </span>
                             )}
                             {(ds.crcErrors || 0) > 0 && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-semibold">
-                                🔌 Lỗi cáp SATA (ID C7): {ds.crcErrors}
+                                🔌 {tr('Lỗi cáp SATA (ID C7)', 'SATA Cable CRC (C7)', 'SATAケーブルエラー(C7)')}: {ds.crcErrors}
                               </span>
                             )}
                             {(ds.spinRetryCount || 0) > 0 && (
@@ -740,7 +753,7 @@ const AssetQrPublicPage: React.FC = () => {
                           </div>
                         ) : (
                           <div className="mt-1 text-[10px] text-slate-400 italic">
-                            ℹ️ Chế độ cơ bản — cần chạy Agent quyền Admin/SYSTEM để đọc S.M.A.R.T
+                            ℹ️ {tr('Chế độ cơ bản — cần chạy Agent quyền Admin/SYSTEM để đọc S.M.A.R.T', 'Basic mode — run Agent as Admin/SYSTEM to read S.M.A.R.T', '基本モード（S.M.A.R.T取得には管理者/SYSTEM権限でAgentを実行）')}
                           </div>
                         )}
 
@@ -759,11 +772,11 @@ const AssetQrPublicPage: React.FC = () => {
               {Array.isArray(hwHealth?.logicalVolumes) &&
                 hwHealth.logicalVolumes.length > 0 && (
                   <div className="mt-2 pt-1.5 border-t space-y-1 text-[11px]">
-                    <div className="text-gray-400">Dung lượng các phân vùng:</div>
+                    <div className="text-gray-400">{tr('Dung lượng các phân vùng', 'Logical Volume Usage', 'パーティション使用状況')}:</div>
                     {hwHealth.logicalVolumes.map((vol: any, idx: number) => (
                       <div key={idx} className="flex items-center justify-between">
                         <span className="font-mono font-semibold text-slate-700">
-                          Ổ {vol.drive} ({vol.label})
+                          {vol.drive} ({vol.label})
                         </span>
                         <span
                           className={
@@ -774,7 +787,7 @@ const AssetQrPublicPage: React.FC = () => {
                               : 'text-emerald-700'
                           }
                         >
-                          Trống {vol.freeGB} GB / {vol.totalGB} GB ({vol.usedPercent}% đã dùng)
+                          {tr('Trống', 'Free', '空き')} {vol.freeGB} GB / {vol.totalGB} GB ({vol.usedPercent}%)
                         </span>
                       </div>
                     ))}
@@ -785,7 +798,7 @@ const AssetQrPublicPage: React.FC = () => {
             <div className="bg-slate-50 p-2.5 rounded-lg border">
               <div className="text-gray-400 text-xs">
                 <FundProjectionScreenOutlined className="mr-1" />
-                Màn hình & Ngoại vi
+                {tr('Màn hình & Ngoại vi', 'Monitors & Peripherals', 'モニター・周辺機器')}
               </div>
               {monitors.length > 0 ? (
                 <div className="mt-0.5 space-y-1">
@@ -803,14 +816,14 @@ const AssetQrPublicPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="text-gray-400 italic text-xs mt-0.5">
-                  Không ghi nhận màn hình rời
+                  {tr('Không ghi nhận màn hình rời', 'No external monitor detected', '外部モニター未検出')}
                 </div>
               )}
               {peripherals.length > 0 && (
                 <div className="mt-1.5 pt-1.5 border-t text-[11px] text-gray-600 space-y-0.5">
                   {peripherals.map((p: any) => (
                     <div key={p.id}>
-                      {p.type === 'MOUSE' ? '🖱️ Chuột:' : '⌨️ Phím:'} {p.name}
+                      {p.type === 'MOUSE' ? `🖱️ ${tr('Chuột', 'Mouse', 'マウス')}:` : `⌨️ ${tr('Phím', 'Keyboard', 'キーボード')}:`} {p.name}
                     </div>
                   ))}
                 </div>
@@ -827,7 +840,7 @@ const AssetQrPublicPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-emerald-700 font-bold">
                 <AppstoreOutlined />
-                <span>Phần mềm đang cài đặt trên máy</span>
+                <span>{tr('Phần mềm đang cài đặt trên máy', 'Installed Software', 'インストール済みソフトウェア')}</span>
                 <Badge
                   count={asset.softwares?.length || 0}
                   style={{ backgroundColor: '#10b981' }}
@@ -839,7 +852,7 @@ const AssetQrPublicPage: React.FC = () => {
         >
           <div className="mb-3">
             <Input
-              placeholder="Tìm nhanh tên phần mềm trên máy này..."
+              placeholder={tr('Tìm nhanh tên phần mềm trên máy này...', 'Search installed software...', 'ソフトウェア名で検索...')}
               prefix={<SearchOutlined className="text-gray-400" />}
               allowClear
               value={swSearch}
@@ -854,7 +867,7 @@ const AssetQrPublicPage: React.FC = () => {
             pagination={{ pageSize: 15, showSizeChanger: false }}
             columns={[
               {
-                title: 'Tên phần mềm',
+                title: tr('Tên phần mềm', 'Software Name', 'ソフトウェア名'),
                 dataIndex: 'name',
                 key: 'name',
                 render: (t, r: any) => (
@@ -871,7 +884,7 @@ const AssetQrPublicPage: React.FC = () => {
                 ),
               },
               {
-                title: 'Phiên bản',
+                title: tr('Phiên bản', 'Version', 'バージョン'),
                 dataIndex: 'version',
                 key: 'version',
                 width: 120,
@@ -885,7 +898,7 @@ const AssetQrPublicPage: React.FC = () => {
                   ),
               },
               {
-                title: 'Nhà phát hành',
+                title: tr('Nhà phát hành', 'Publisher', '発行元'),
                 dataIndex: 'publisher',
                 key: 'publisher',
                 responsive: ['sm'],
@@ -897,7 +910,7 @@ const AssetQrPublicPage: React.FC = () => {
           />
         </Card>
 
-        {/* 4. LỊCH SỬ BẢO TRÌ / NÂNG CẤP (NẾU CÓ) */}
+        {/* 4. LỊCH SỬ BẢO TRÌ / NÂNG CẤP */}
         {Array.isArray(asset.maintenances) && asset.maintenances.length > 0 && (
           <Card
             size="small"
@@ -905,7 +918,7 @@ const AssetQrPublicPage: React.FC = () => {
             title={
               <div className="flex items-center gap-2 text-orange-600 font-bold">
                 <ToolOutlined />
-                <span>Lịch sử Bảo trì & Thay đổi cấu hình</span>
+                <span>{tr('Lịch sử Bảo trì & Thay đổi cấu hình', 'Maintenance & Configuration History', '保守・構成変更履歴')}</span>
               </div>
             }
           >
@@ -918,7 +931,7 @@ const AssetQrPublicPage: React.FC = () => {
                   <div className="flex justify-between font-semibold text-slate-700">
                     <span>{m.type}</span>
                     <span className="text-gray-400">
-                      {new Date(m.startDate).toLocaleDateString('vi-VN')}
+                      {new Date(m.startDate).toLocaleDateString(dateLocale)}
                     </span>
                   </div>
                   <div className="text-gray-600 mt-1">{m.description}</div>
@@ -934,7 +947,7 @@ const AssetQrPublicPage: React.FC = () => {
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate('/itam')}
           >
-            Mở trang Quản trị ITAM
+            {tr('Mở trang Quản trị ITAM', 'Open ITAM Portal', 'ITAM管理画面を開く')}
           </Button>
         </div>
       </div>

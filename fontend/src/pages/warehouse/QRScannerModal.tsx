@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Button, App as AntdApp, Spin, Input, Typography, Tabs } from 'antd';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { CameraOutlined, UsbOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 const { Text } = Typography;
 
@@ -13,6 +14,7 @@ interface QRScannerModalProps {
 
 const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScanSuccess }) => {
   const { message } = AntdApp.useApp();
+  const { tr } = useLanguage();
   
   // Kiểm tra xem trình duyệt có hỗ trợ Camera không (HTTPS hoặc Localhost)
   const isSecureContext = window.isSecureContext; 
@@ -77,7 +79,11 @@ const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScan
         );
       } catch (err: any) {
         console.error("Camera Error:", err);
-        message.error("Không thể mở Camera. Chuyển sang chế độ nhập mã.");
+        message.error(tr(
+          "Không thể mở Camera. Chuyển sang chế độ nhập mã.",
+          "Unable to open camera. Switching to manual input mode.",
+          "カメラを起動できません。コード入力モードに切り替えます。"
+        ));
         setActiveTab('USB'); // Tự động chuyển sang USB nếu lỗi cam
       } finally {
         if (isMounted) setIsInitializing(false);
@@ -131,7 +137,7 @@ const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScan
     <Modal
       title={
           <div className="flex items-center gap-2">
-              <QrcodeOutlined /> QUÉT MÃ TÌM KIẾM
+              <QrcodeOutlined /> {tr('QUÉT MÃ TÌM KIẾM', 'SCAN CODE TO SEARCH', 'コードスキャン検索')}
           </div>
       }
       open={isOpen}
@@ -149,32 +155,36 @@ const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScan
         items={[
             {
                 key: 'CAMERA',
-                label: <span><CameraOutlined /> Camera</span>,
+                label: <span><CameraOutlined /> {tr('Camera', 'Camera', 'カメラ')}</span>,
                 disabled: !isSecureContext, // Disable nếu là HTTP
                 children: (
                     <div className="relative bg-black overflow-hidden h-[300px] flex items-center justify-center flex-col rounded-lg">
-                        {isInitializing && <Spin tip="Đang bật Camera..." className="absolute z-10 text-white" />}
+                        {isInitializing && <Spin tip={tr('Đang bật Camera...', 'Starting camera...', 'カメラを起動中...')} className="absolute z-10 text-white" />}
                         <div id="reader" className="w-full h-full" />
                     </div>
                 )
             },
             {
                 key: 'USB',
-                label: <span><UsbOutlined /> Máy quét / Nhập tay</span>,
+                label: <span><UsbOutlined /> {tr('Máy quét / Nhập tay', 'Scanner / Manual', 'スキャナー / 手入力')}</span>,
                 children: (
                     <div className="h-[300px] flex flex-col justify-center items-center p-4 bg-gray-50 rounded-lg border border-dashed border-gray-300">
                         <UsbOutlined style={{ fontSize: '48px', color: '#1890ff', marginBottom: '16px' }} />
                         <Text strong style={{ fontSize: '16px', marginBottom: '8px' }}>
-                            Sẵn sàng quét
+                            {tr('Sẵn sàng quét', 'Ready to scan', 'スキャン待機中')}
                         </Text>
                         <Text type="secondary" style={{ textAlign: 'center', marginBottom: '24px' }}>
-                            Sử dụng máy quét cầm tay hoặc nhập mã thủ công vào ô bên dưới.
+                            {tr(
+                              'Sử dụng máy quét cầm tay hoặc nhập mã thủ công vào ô bên dưới.',
+                              'Use a handheld scanner or manually enter the code below.',
+                              'ハンディスキャナーで読み取るか、下の欄にコードを手入力してください。'
+                            )}
                         </Text>
                         
                         <Input 
                             ref={inputRef}
                             size="large"
-                            placeholder="Đặt con trỏ vào đây và quét..."
+                            placeholder={tr('Đặt con trỏ vào đây và quét...', 'Focus here and scan...', 'ここにカーソルを置いてスキャン...')}
                             prefix={<QrcodeOutlined />}
                             value={manualCode}
                             onChange={(e) => setManualCode(e.target.value)}
@@ -184,7 +194,7 @@ const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScan
                         />
                         
                         <Button type="primary" onClick={handleManualSubmit} style={{ marginTop: '16px' }} block size="large">
-                            XÁC NHẬN
+                            {tr('XÁC NHẬN', 'CONFIRM', '確定')}
                         </Button>
                     </div>
                 )
@@ -194,12 +204,16 @@ const QRScannerModal: React.FC<QRScannerModalProps> = ({ isOpen, onClose, onScan
       
       {!isSecureContext && (
           <div className="mt-2 text-center text-xs text-orange-500">
-              * Camera bị vô hiệu hóa do kết nối không bảo mật (HTTP).
+              {tr(
+                '* Camera bị vô hiệu hóa do kết nối không bảo mật (HTTP).',
+                '* Camera is disabled because the connection is not secure (HTTP).',
+                '※ 安全でない接続（HTTP）のため、カメラは無効になっています。'
+              )}
           </div>
       )}
 
       <div className="mt-4 flex justify-center">
-            <Button onClick={() => { cleanupScanner(); onClose(); }}>Đóng</Button>
+            <Button onClick={() => { cleanupScanner(); onClose(); }}>{tr('Đóng', 'Close', '閉じる')}</Button>
       </div>
     </Modal>
   );

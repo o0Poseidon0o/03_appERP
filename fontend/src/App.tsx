@@ -2,6 +2,7 @@ import { Suspense, lazy, type JSX } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
+import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
 // [MỚI] Import SocketProvider (Đảm bảo đường dẫn đúng với file bạn vừa tạo)
 import { SocketProvider } from "./contexts/SocketContext"; 
 
@@ -41,11 +42,12 @@ const AssetQrPublicPage = lazy(() => import("./pages/itam/AssetQrPublicPage"));
 // Component chặn người chưa đăng nhập
 const PrivateRoute = ({ children }: { children: JSX.Element }) => {
   const { token, isLoading } = useAuth();
+  const { t } = useLanguage();
 
   if (isLoading) {
     return (
       <div className="h-screen flex justify-center items-center bg-gray-50">
-        <Spin size="large" tip="Đang nạp dữ liệu hệ thống..." />
+        <Spin size="large" tip={t('common.appLoading')} />
       </div>
     );
   }
@@ -71,15 +73,17 @@ const DashboardGuard = () => {
 
 const AppContent = () => {
   const { isDarkMode } = useTheme();
+  const { antdLocale, t } = useLanguage();
 
   return (
     <ConfigProvider
+      locale={antdLocale}
       theme={{
         algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {
           colorPrimary: "#6366f1",
           borderRadius: 8,
-          fontFamily: "'Inter', system-ui, sans-serif",
+          fontFamily: "'Inter', 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Meiryo', system-ui, sans-serif",
         },
         components: {
           Layout: {
@@ -95,7 +99,7 @@ const AppContent = () => {
         <Suspense
           fallback={
             <div className="h-[60vh] flex justify-center items-center">
-              <Spin size="large" tip="Đang tải phân hệ..." />
+              <Spin size="large" tip={t('common.moduleLoading')} />
             </div>
           }
         >
@@ -196,14 +200,16 @@ const AppContent = () => {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ThemeProvider>
-          {/* [QUAN TRỌNG] Bọc SocketProvider ở đây để toàn bộ App dùng được Socket */}
-          <SocketProvider>
-             <AppContent />
-          </SocketProvider>
-        </ThemeProvider>
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <ThemeProvider>
+            {/* [QUAN TRỌNG] Bọc SocketProvider ở đây để toàn bộ App dùng được Socket */}
+            <SocketProvider>
+               <AppContent />
+            </SocketProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }
