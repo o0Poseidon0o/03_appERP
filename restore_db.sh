@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
-# KHÔI PHỤC DATABASE POSTGRESQL TỪ FILE BACKUP (.sql)
-# Cách dùng: sudo bash restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql
+# KHOI PHUC DATABASE POSTGRESQL TU FILE BACKUP (.sql)
+# Cach dung: sudo bash restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql
 # =============================================================================
 
 set -e
@@ -11,16 +11,16 @@ cd "$SCRIPT_DIR"
 
 BACKUP_FILE="$1"
 if [ -z "$BACKUP_FILE" ] || [ ! -f "$BACKUP_FILE" ]; then
-    echo "[LỖI] Vui lòng chỉ định file .sql cần khôi phục!"
-    echo "Cách dùng: sudo bash restore_db.sh backups/<ten_file>.sql"
+    echo "[LOI] Vui long chi dinh file .sql can khoi phuc!"
+    echo "Cach dung: sudo bash restore_db.sh backups/<ten_file>.sql"
     echo ""
-    echo "Các file backup hiện có trong thư mục backups/:"
-    ls -lh backups/*.sql 2>/dev/null || echo "  (Chưa có file backup nào)"
+    echo "Cac file backup hien co trong backups/:"
+    ls -lh backups/*.sql 2>/dev/null || echo "  (Chua co file backup nao)"
     exit 1
 fi
 
 if [ ! -f ".env" ]; then
-    echo "[LỖI] Không tìm thấy file .env!"
+    echo "[LOI] Khong tim thay file .env!"
     exit 1
 fi
 
@@ -29,14 +29,14 @@ set -a
 source .env
 set +a
 
-echo "⚠️  CẢNH BÁO: Dữ liệu hiện tại sẽ bị ghi đè bởi file: ${BACKUP_FILE}"
-read -r -p "Nhập 'YES' để xác nhận khôi phục: " CONFIRM
+echo "[CANH BAO] Du lieu hien tai se bi ghi de boi file: ${BACKUP_FILE}"
+read -r -p "Nhap 'YES' de xac nhan khoi phuc: " CONFIRM
 if [ "$CONFIRM" != "YES" ]; then
-    echo "Đã hủy thao tác."
+    echo "Da huy thao tac."
     exit 0
 fi
 
-echo ">>> Đang khôi phục Database (${DB_MODE:-docker})..."
+echo ">>> Dang khoi phuc Database (${DB_MODE:-docker})..."
 
 if [ "${DB_MODE:-docker}" = "docker" ]; then
     docker exec -i erp_db psql -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}" < "$BACKUP_FILE"
@@ -48,6 +48,6 @@ else
     fi
 fi
 
-echo "✅ Khôi phục dữ liệu thành công! Đang khởi động lại backend..."
+echo "[OK] Khoi phuc du lieu thanh cong! Dang khoi dong lai backend..."
 docker restart erp_backend >/dev/null 2>&1 || true
-echo "✅ Hoàn tất!"
+echo "[OK] Hoan tat!"
