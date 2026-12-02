@@ -393,6 +393,10 @@ docker rm -f towa_backend towa_fontend erp_backend erp_frontend 2>/dev/null || t
 
 $COMPOSE_CMD up -d --build
 
+# Tu dong don image cu (<none>) va build cache qua 7 ngay de tranh day o dia (KHONG xoa volume DB)
+docker image prune -f >/dev/null 2>&1 || true
+docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
+
 # -----------------------------------------------------------------------------
 # BUOC 6: KIEM TRA SUC KHOE DICH VU & HIEN THI KET QUA
 # -----------------------------------------------------------------------------
