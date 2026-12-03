@@ -61,6 +61,7 @@ export const vi = {
   'nav.itamSoftware': 'Phần mềm & Bản quyền',
   'nav.itamNetwork': 'Quét mạng (Scan)',
   'nav.itamPeripherals': 'Thiết bị ngoại vi',
+  'nav.camera': 'Giám sát Camera (NVR)',
   'nav.system': 'Hệ thống',
   'nav.departments': 'Phòng ban',
   'nav.roles': 'Phân quyền',

@@ -18,6 +18,7 @@ import {
   NodeIndexOutlined,
   DesktopOutlined, 
   RadarChartOutlined,
+  VideoCameraOutlined,
   ExclamationCircleOutlined // [UPDATE] Import Icon cảnh báo
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
@@ -111,6 +112,7 @@ const AppLauncher: React.FC<AppLauncherProps> = ({ isOpen, onClose, menuItems, o
                         item.key.includes('posts') ? 'bg-purple-500' : 
                         item.key.includes('user') ? 'bg-blue-500' : 
                         item.key.includes('itam') ? 'bg-teal-600' : 
+                        item.key.includes('camera') ? 'bg-rose-600' : 
                         'bg-indigo-600'
         };
     });
@@ -314,6 +316,11 @@ const MainLayout: React.FC = () => {
                 ] : [])
             ]
         });
+    }
+
+    const canSeeCamera = hasPermission('CAMERA_VIEW') || hasPermission('CAMERA_MANAGE') || user?.roleId === 'ROLE-ADMIN';
+    if (canSeeCamera) {
+        items.push({ key: '/camera', icon: <VideoCameraOutlined />, label: t('nav.camera') });
     }
 
     const canSeeSystem = hasPermission('DEPT_VIEW') || hasPermission('ROLE_VIEW') || hasPermission('MENU_VIEW') || hasPermission('WORKFLOW_VIEW') || user?.roleId === 'ROLE-ADMIN';

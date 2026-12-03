@@ -7,7 +7,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 
 interface RoleRouteProps {
   allowedRoles?: string[];      // Danh sách các Role được phép vào
-  requiredPermission?: string; // HOẶC chỉ cần có quyền này là được vào
+  requiredPermission?: string | string[]; // HOẶC chỉ cần có 1 trong các quyền này là được vào
 }
 
 const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, requiredPermission }) => {
@@ -21,7 +21,11 @@ const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, requiredPermission 
   }
 
   // 2. Kiểm tra quyền (Ưu tiên kiểm tra Permission trước vì nó chi tiết hơn)
-  const hasRequiredPermission = requiredPermission ? hasPermission(requiredPermission) : false;
+  const hasRequiredPermission = Array.isArray(requiredPermission)
+    ? requiredPermission.some((p) => hasPermission(p))
+    : requiredPermission
+      ? hasPermission(requiredPermission)
+      : false;
   
   // 3. Kiểm tra Role
   const userRole = user.role?.id || '';

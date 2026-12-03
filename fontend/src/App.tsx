@@ -37,6 +37,9 @@ const SoftwareInventory = lazy(() => import("./pages/itam/SoftwareInventory"));
 const NetworkScanner = lazy(() => import("./pages/itam/NetworkScanner"));
 const AssetQrPublicPage = lazy(() => import("./pages/itam/AssetQrPublicPage"));
 
+// 5. Camera & NVR Monitoring (Dahua)
+const CameraManagement = lazy(() => import("./pages/camera/CameraManagement"));
+
 // --- COMPONENTS BẢO VỆ ---
 
 // Component chặn người chưa đăng nhập
@@ -197,6 +200,11 @@ const AppContent = () => {
                  <Route path="itam/peripherals" element={<PeripheralList />} />
                  {/* <Route path="assets/:id" element={<AssetDetail />} /> */}
                  
+            </Route>
+
+            {/* 3. Giám sát Camera & Đầu thu NVR (Cần quyền CAMERA_VIEW hoặc CAMERA_MANAGE) */}
+            <Route element={<RoleRoute requiredPermission={["CAMERA_VIEW", "CAMERA_MANAGE"]} />}>
+                 <Route path="camera" element={<CameraManagement />} />
             </Route>
 
             {/* 3. Nhóm Cấu hình Danh mục (Cần quyền ITAM_ASSET_CREATE) */}

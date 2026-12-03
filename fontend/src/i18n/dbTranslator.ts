@@ -99,6 +99,7 @@ const MODULE_MAP: Record<string, MultiText> = {
   'report': { en: 'Reports', ja: 'レポート' },
   'itam': { en: 'IT Assets (ITAM)', ja: 'IT資産管理 (ITAM)' },
   'tài sản it': { en: 'IT Assets (ITAM)', ja: 'IT資産管理 (ITAM)' },
+  'camera': { en: 'Camera & NVR Monitoring', ja: 'カメラ・NVR監視' },
   'user': { en: 'Users & HR', ja: '社員管理' },
   'users': { en: 'Users & HR', ja: '社員管理' },
   'nhân sự': { en: 'Users & HR', ja: '社員管理' },
@@ -178,6 +179,9 @@ const PERM_BY_ID: Record<string, MultiText> = {
   ITAM_MAINTENANCE: { en: 'Manage Maintenance & Repair', ja: '保守・修理の管理' },
   ITAM_SOFTWARE: { en: 'Manage Software & Licenses', ja: 'ソフトウェア・ライセンス管理' },
   ITAM_NETWORK: { en: 'LAN Network Scan', ja: 'LANネットワークスキャン' },
+  // Camera & NVR
+  CAMERA_VIEW: { en: 'View Camera & NVR Monitoring', ja: 'カメラ・NVR監視の閲覧' },
+  CAMERA_MANAGE: { en: 'Manage NVR Devices & Cameras', ja: 'NVR・カメラの管理設定' },
   // Warehouse / Items (legacy ERP permissions shown in Role Matrix)
   ITEM_VIEW: { en: 'View items', ja: '品目の閲覧' },
   ITEM_CREATE: { en: 'Create items', ja: '品目の作成' },

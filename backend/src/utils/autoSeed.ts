@@ -50,6 +50,9 @@ const CORE_PERMISSIONS = [
   { id: "ITAM_MAINTENANCE", name: "Quản lý bảo trì / sửa chữa", module: "ITAM" },
   { id: "ITAM_SOFTWARE", name: "Quản lý phần mềm & bản quyền", module: "ITAM" },
   { id: "ITAM_NETWORK", name: "Quét mạng LAN", module: "ITAM" },
+  // Giám sát Camera & Đầu thu NVR
+  { id: "CAMERA_VIEW", name: "Xem giám sát Camera & Báo cáo", module: "CAMERA" },
+  { id: "CAMERA_MANAGE", name: "Quản lý Đầu thu NVR & Camera", module: "CAMERA" },
 ];
 
 /**
@@ -58,13 +61,29 @@ const CORE_PERMISSIONS = [
  */
 export async function runAutoSeedIfNeeded(): Promise<void> {
   try {
-    // 1. Luôn đảm bảo các loại tài sản IT cơ bản tồn tại (upsert an toàn)
+    // 1. Luôn đảm bảo các loại tài sản IT & quyền module mới (như CAMERA) tồn tại (upsert an toàn cho cả DB cũ & mới)
     for (const at of CORE_ASSET_TYPES) {
       await prisma.assetType.upsert({
         where: { code: at.code },
         update: {},
         create: at,
       });
+    }
+
+    const adminRoleExists = await prisma.role.findUnique({ where: { id: "ROLE-ADMIN" } });
+    for (const camPerm of CORE_PERMISSIONS.filter((p) => p.module === "CAMERA")) {
+      await prisma.permission.upsert({
+        where: { id: camPerm.id },
+        update: {},
+        create: camPerm,
+      });
+      if (adminRoleExists) {
+        await prisma.rolePermission.upsert({
+          where: { roleId_permissionId: { roleId: "ROLE-ADMIN", permissionId: camPerm.id } },
+          update: {},
+          create: { roleId: "ROLE-ADMIN", permissionId: camPerm.id },
+        });
+      }
     }
 
     // 2. Chỉ tạo tài khoản Admin & cấu trúc mẫu khi Database hoàn toàn trống (0 user)

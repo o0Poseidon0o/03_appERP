@@ -55,7 +55,7 @@ fi
 
 echo "=== [2/5] Don dep container cu ==="
 docker container prune -f
-docker rm -f towa_backend towa_fontend erp_backend erp_frontend 2>/dev/null || true
+docker rm -f towa_backend towa_fontend erp_backend erp_frontend erp_camera 2>/dev/null || true
 
 echo "=== [3/5] Build va khoi chay lai he thong ==="
 if docker compose version >/dev/null 2>&1; then

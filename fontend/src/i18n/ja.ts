@@ -63,6 +63,7 @@ export const ja: TranslationDict = {
   'nav.itamSoftware': 'ソフト・ライセンス',
   'nav.itamNetwork': 'LANネットワークスキャン',
   'nav.itamPeripherals': '周辺機器管理',
+  'nav.camera': 'カメラ・NVR監視',
   'nav.system': 'システム設定',
   'nav.departments': '部署・工場管理',
   'nav.roles': '権限・ロール管理',

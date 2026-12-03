@@ -63,6 +63,7 @@ export const en: TranslationDict = {
   'nav.itamSoftware': 'Software & Licenses',
   'nav.itamNetwork': 'LAN Network Scan',
   'nav.itamPeripherals': 'Peripherals',
+  'nav.camera': 'Camera & NVR Monitor',
   'nav.system': 'System Settings',
   'nav.departments': 'Departments',
   'nav.roles': 'Roles & Permissions',

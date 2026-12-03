@@ -495,7 +495,7 @@ open_firewall_ports "${WEB_PORT:-90}" "${API_PORT:-3000}"
 # -----------------------------------------------------------------------------
 echo ""
 echo -e "${YELLOW}[5/6] Dang build va khoi chay he thong (lan dau mat khoang 2-4 phut)...${NC}"
-docker rm -f towa_backend towa_fontend erp_backend erp_frontend 2>/dev/null || true
+docker rm -f towa_backend towa_fontend erp_backend erp_frontend erp_camera 2>/dev/null || true
 
 $COMPOSE_CMD up -d --build
 

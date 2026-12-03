@@ -67,7 +67,33 @@ services:
     networks:
       - erp-network
 
-  # 3. FRONTEND (React + Nginx Reverse Proxy)
+  # 3. CAMERA & NVR MONITORING (Python FastAPI + Dahua CGI + Bao cao Hai Quan - Luu chung PostgreSQL schema `camera`)
+  camera:
+    build: ./camera-service
+    container_name: erp_camera
+    restart: always
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://erp_admin:ErpStrongPass2026@db:5432/erp_itam?schema=public}
+      JWT_SECRET: ${JWT_SECRET:-default_dev_jwt_secret_please_change}
+      COMPANY_NAME: ${COMPANY_NAME:-TOWA}
+      SCAN_INTERVAL_SECONDS: ${CAMERA_SCAN_INTERVAL:-60}
+      MIN_INCIDENT_SECONDS: ${CAMERA_MIN_INCIDENT:-1800}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASS: ${MAIL_PASS:-}
+      TZ: Asia/Ho_Chi_Minh
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      - db
+    networks:
+      - erp-network
+
+  # 4. FRONTEND (React + Nginx Reverse Proxy)
   frontend:
     build: ./fontend
     container_name: erp_frontend
@@ -81,6 +107,7 @@ services:
         max-file: "3"
     depends_on:
       - backend
+      - camera
     networks:
       - erp-network
 

@@ -11,6 +11,9 @@ backend/node_modules/
 fontend/node_modules/
 backend/dist/
 fontend/dist/
+__pycache__/
+*.py[cod]
+.venv/
 
 # Dữ liệu sao lưu & file upload nội bộ
 backups/*.sql

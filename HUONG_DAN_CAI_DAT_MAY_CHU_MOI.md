@@ -44,8 +44,8 @@ Màn hình sẽ hỏi lần lượt **7 câu hỏi đơn giản** (câu nào mu�
 ## PHẦN 2: TÀI KHOẢN MẶC ĐỊNH & QUY TẮC XÓA TÀI KHOẢN MẶC ĐỊNH
 
 ### 1. Thông tin đăng nhập lần đầu (nếu bấm Enter mặc định)
-- **Địa chỉ Web**: `http://<IP_MAY_CHU>:90`
-- **Tài khoản Admin mặc định**: `admin@erp.local` *(hoặc email bạn tự nhập ở câu 5)*
+- **Địa chỉ Web**: `http://<IP_MAY_CHU>:<CONG_WEB>` *(mặc định cổng `90`, hoặc cổng bạn nhập ở câu 3)*
+- **Tài khoản Admin mặc định**: `admin@erp.local` *(hoặc email bạn tự nhập ở câu 5 — cũng có thể nhập Mã NV **`ADMIN-01`**, không phân biệt hoa/thường)*
 - **Mật khẩu mặc định**: `Admin@123` *(hoặc mật khẩu bạn tự nhập ở câu 6)*
 
 ### 2. Khi đã tạo tài khoản Admin riêng, CÓ XÓA ĐƯỢC tài khoản mặc định không?
@@ -113,9 +113,55 @@ Hệ thống tự lưu vào `.env` và khởi động lại Backend trong 3 giâ
 
 ---
 
-## PHẦN 5: SỔ TAY CÁC LỆNH VẬN HÀNH & BẢO TRÌ THƯỜNG DÙNG
+## PHẦN 5: CÁCH CẬP NHẬT CODE MỚI TỪ GITHUB (`git pull` XONG CHẠY LẠI THẾ NÀO?)
 
-Tất cả lệnh chạy bên trong thư mục dự án (`cd 03_appERP`):
+Mỗi khi có phiên bản mới được đẩy lên GitHub, trên máy chủ Ubuntu bạn chỉ cần SSH vào và làm theo đúng **1 trong 3 cách** dưới đây (**hoàn toàn KHÔNG mất dữ liệu Database, KHÔNG mất ảnh upload và KHÔNG phải khai báo lại `.env`**):
+
+### Cách 1: Cập nhật trọn gói — Khuyên dùng cho mọi trường hợp
+Chạy 2 lệnh sau trong thư mục dự án:
+```bash
+cd ~/03_appERP
+git pull
+sudo bash scripts/deploy.sh
+```
+> **Lệnh `scripts/deploy.sh` sẽ tự động làm hết 5 việc**:
+> 1. Đọc `.env` hiện có & tự đảm bảo cổng tường lửa (Firewall) vẫn đang mở.
+> 2. Dọn các container cũ đã dừng.
+> 3. Build lại cả **Backend** và **Frontend** theo code mới nhất, tự cập nhật cấu trúc bảng Database (giữ nguyên 100% dữ liệu cũ).
+> 4. Tự dọn rác Docker (`image <none>` & cache build cũ quá 7 ngày) để không đầy ổ đĩa.
+> 5. In ra trạng thái 3 container (`docker ps`) và bảng dung lượng ổ đĩa (`docker system df`).
+
+### Cách 2: Cập nhật siêu nhanh (khi biết chắc chỉ sửa 1 phần)
+- **Chỉ sửa Backend** *(mất ~15 giây)*:
+  ```bash
+  cd ~/03_appERP
+  git pull
+  sudo docker compose up -d --build backend
+  ```
+- **Chỉ sửa Frontend / Giao diện / Ngôn ngữ** *(mất ~30 giây)*:
+  ```bash
+  cd ~/03_appERP
+  git pull
+  sudo docker compose up -d --build frontend
+  ```
+*(Lưu ý: Nếu máy chủ Ubuntu cũ dùng Docker Compose v1 thì thay `docker compose` bằng `docker-compose` có dấu gạch ngang.)*
+
+### Cách 3: Khi `git pull` báo lỗi xung đột file trên máy chủ
+Nếu trước đó bạn có lỡ chỉnh tay một file code trên máy chủ khiến `git pull` không cho tải về, chạy lệnh sau để đồng bộ sạch theo GitHub *(yên tâm vì `.env`, `backups/`, `backend/uploads/` và Database đều nằm ngoài Git nên **không bị mất**)*:
+```bash
+cd ~/03_appERP
+git checkout -- .
+git pull
+sudo bash scripts/deploy.sh
+```
+
+> **Mẹo kiểm tra sau khi cập nhật xong**: Chạy `docker ps` thấy đủ 4 container `erp_db`, `erp_backend`, `erp_camera`, `erp_frontend` đều báo **`Up`**, sau đó bấm **`Ctrl + F5`** trên trình duyệt để nạp giao diện mới nhất.
+
+---
+
+## PHẦN 6: SỔ TAY CÁC LỆNH VẬN HÀNH, SAO LƯU & DỌN Ổ ĐĨA
+
+Tất cả lệnh chạy bên trong thư mục dự án (`cd ~/03_appERP`):
 
 | Khi bạn cần... | Gõ lệnh này |
 | :--- | :--- |
@@ -127,10 +173,14 @@ Tất cả lệnh chạy bên trong thư mục dự án (`cd 03_appERP`):
 | **Kiểm tra 3 dịch vụ (DB, Backend, Frontend) có đang chạy không** | `docker ps` *(cả 3 container phải báo `Up`)* |
 | **Xem nhật ký hoạt động / lỗi của Backend** | `docker logs -f --tail 100 erp_backend` *(bấm `Ctrl + C` để thoát)* |
 | **Khởi động lại nhanh toàn bộ hệ thống** | `docker restart erp_db erp_backend erp_frontend` |
+| **Kiểm tra dung lượng ổ đĩa & dung lượng Docker đang chiếm** | `df -h / && docker system df` |
+| **Dọn dẹp image cũ & cache build thừa AN TOÀN (không chạm DB)** | `docker container prune -f && docker image prune -a -f && docker builder prune -a -f` |
+
+> **⚠️ CẢNH BÁO QUAN TRỌNG**: **TUYỆT ĐỐI KHÔNG** chạy `docker system prune --volumes` hay `docker volume prune` vì Volume `postgres_data` là nơi lưu toàn bộ dữ liệu PostgreSQL!
 
 ---
 
-## PHẦN 6: XỬ LÝ NHANH CÁC TÌNH HUỐNG HAY GẶP
+## PHẦN 7: XỬ LÝ NHANH CÁC TÌNH HUỐNG HAY GẶP
 
 1. **Máy tính khác trong mạng LAN không mở được `http://<IP>:<Cổng Web>`**:
    - `setup.sh` đã **tự động mở cổng Web bạn chọn và cổng 3000** trên tường lửa Ubuntu (UFW/firewalld/iptables). Nếu vẫn chưa vào được, kiểm tra lại bằng `sudo ufw status` và `docker ps`.
