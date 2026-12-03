@@ -104,37 +104,37 @@ echo -e "${BOLD}   CAI DAT TU DONG HE THONG ERP & QUAN LY TAI SAN IT (1-CLICK)  
 echo -e "${CYAN}=================================================================${NC}"
 echo ""
 
-# Tu dong cho Ubuntu ket thuc cap nhat nen (unattended-upgrade / dpkg lock) tren may chu moi cai
-# Luu y: KHONG dung 'pgrep -x unattended-upgr' vi daemon 'unattended-upgrade-shutdown' chay vinh vien cung ten 15 ky tu!
+# Tu dong xu ly khoa apt/dpkg tren may chu Ubuntu moi cai (unattended-upgrades)
 wait_for_apt_lock() {
+    local lock_pids=""
+    if command -v fuser >/dev/null 2>&1; then
+        lock_pids="$(fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock 2>/dev/null | tr -s ' ' | xargs || true)"
+    fi
+
+    if [ -z "$lock_pids" ]; then
+        return 0
+    fi
+
+    local holder_info
+    holder_info="$(ps -o pid=,comm= -p $lock_pids 2>/dev/null | tr '\n' '; ' || echo "$lock_pids")"
+    echo -e "  ${YELLOW}-> Phat hien apt dang bi khoa boi: ${holder_info}${NC}"
+
+    # Neu la tien trinh cap nhat nen tu dong (unattended-upgrade) cua Ubuntu moi cai -> dung mem (SIGTERM) de no xong goi hien tai va nha khoa ngay
+    if echo "$holder_info" | grep -q "unattended-upgr"; then
+        echo "  -> Dang tam dung cap nhat nen Ubuntu (unattended-upgrades) de cai Docker ngay..."
+        systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+        systemctl stop unattended-upgrades apt-daily.service apt-daily-upgrade.service 2>/dev/null || true
+    fi
+
     local waited=0
-    local locked=1
-    while [ "$locked" -eq 1 ]; do
-        locked=0
-        if command -v fuser >/dev/null 2>&1; then
-            if fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
-               || fuser /var/lib/dpkg/lock >/dev/null 2>&1 \
-               || fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
-                locked=1
-            fi
-        elif command -v pgrep >/dev/null 2>&1; then
-            if pgrep -f "/usr/bin/unattended-upgrade($|[[:space:]])" >/dev/null 2>&1 \
-               || pgrep -x "apt-get" >/dev/null 2>&1 \
-               || pgrep -x "dpkg" >/dev/null 2>&1; then
-                locked=1
-            fi
-        fi
-        if [ "$locked" -eq 1 ]; then
-            if [ "$waited" -eq 0 ]; then
-                echo -e "  ${YELLOW}-> Ubuntu dang chay cap nhat nen (unattended-upgrade), dang tu dong cho nha khoa apt...${NC}"
-            fi
-            printf "."
-            sleep 3
-            waited=$((waited + 3))
-            if [ "$waited" -ge 120 ]; then
-                echo ""
-                break
-            fi
+    while command -v fuser >/dev/null 2>&1 && fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1; do
+        printf "."
+        sleep 2
+        waited=$((waited + 2))
+        if [ "$waited" -ge 45 ]; then
+            echo ""
+            echo -e "  ${YELLOW}-> Tien trinh nen van chua nha khoa sau 45s. Kiem tra bang: ps -fp ${lock_pids}${NC}"
+            break
         fi
     done
     if [ "$waited" -gt 0 ]; then
