@@ -216,9 +216,9 @@ const CameraManagement: React.FC = () => {
       setServiceError(
         err?.message ||
           tr(
-            'Không thể kết nối dịch vụ Camera (erp_camera). Vui lòng kiểm tra container camera đã chạy.',
-            'Unable to connect to Camera Service (erp_camera).',
-            'カメラ監視サービス（erp_camera）に接続できません。'
+            'Không thể kết nối dịch vụ Camera (cổng nội bộ 8000 trong erp_backend). Vui lòng kiểm tra log erp_backend.',
+            'Unable to connect to Camera Service (port 8000 inside erp_backend).',
+            'カメラ監視サービス（erp_backend内ポート8000）に接続できません。'
           )
       );
     } finally {

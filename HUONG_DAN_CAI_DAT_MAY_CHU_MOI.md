@@ -155,7 +155,7 @@ git pull
 sudo bash scripts/deploy.sh
 ```
 
-> **Mẹo kiểm tra sau khi cập nhật xong**: Chạy `docker ps` thấy đủ 4 container `erp_db`, `erp_backend`, `erp_camera`, `erp_frontend` đều báo **`Up`**, sau đó bấm **`Ctrl + F5`** trên trình duyệt để nạp giao diện mới nhất.
+> **Mẹo kiểm tra sau khi cập nhật xong**: Chạy `docker ps` thấy đủ 3 container `erp_db`, `erp_backend` *(chạy gộp cả ERP API + Giám sát Camera)*, `erp_frontend` đều báo **`Up`**, sau đó bấm **`Ctrl + F5`** trên trình duyệt để nạp giao diện mới nhất.
 
 ---
 

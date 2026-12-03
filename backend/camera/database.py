@@ -2,10 +2,11 @@ import asyncio
 import json
 import logging
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-import asyncpg
+from psycopg2.pool import ThreadedConnectionPool
 from config import settings
 
 # Múi giờ Việt Nam (UTC+7)
@@ -83,24 +84,16 @@ def _match_condition(doc: Dict[str, Any], key: str, cond: Any) -> bool:
                 if _normalize_comparable(val) == _normalize_comparable(expected):
                     return False
             elif op == "$gte":
-                if val is None:
-                    return False
-                if _normalize_comparable(val) < _normalize_comparable(expected):
+                if val is None or _normalize_comparable(val) < _normalize_comparable(expected):
                     return False
             elif op == "$lte":
-                if val is None:
-                    return False
-                if _normalize_comparable(val) > _normalize_comparable(expected):
+                if val is None or _normalize_comparable(val) > _normalize_comparable(expected):
                     return False
             elif op == "$gt":
-                if val is None:
-                    return False
-                if _normalize_comparable(val) <= _normalize_comparable(expected):
+                if val is None or _normalize_comparable(val) <= _normalize_comparable(expected):
                     return False
             elif op == "$lt":
-                if val is None:
-                    return False
-                if _normalize_comparable(val) >= _normalize_comparable(expected):
+                if val is None or _normalize_comparable(val) >= _normalize_comparable(expected):
                     return False
             else:
                 if val != cond:
@@ -162,6 +155,19 @@ class DeleteResult:
         self.deleted_count = deleted_count
 
 
+@contextmanager
+def acquire_conn(pool: ThreadedConnectionPool):
+    conn = pool.getconn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        pool.putconn(conn)
+
+
 class PgCursor:
     def __init__(self, collection: "PgCollection", query: Optional[Dict[str, Any]] = None):
         self._collection = collection
@@ -193,27 +199,34 @@ class PgCursor:
 class PgCollection:
     """Lớp lưu trữ Document trên bảng JSONB trong PostgreSQL schema `camera` (an toàn tuyệt đối trước Prisma db push)."""
 
-    def __init__(self, pool: asyncpg.Pool, table_name: str):
+    def __init__(self, pool: ThreadedConnectionPool, table_name: str):
         self._pool = pool
         self._table = f'camera."{table_name}"'
 
-    async def _fetch_all_matching(self, query: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        if query and list(query.keys()) == ["_id"] and not isinstance(query["_id"], dict):
-            row = await self._pool.fetchrow(f"SELECT id, doc FROM {self._table} WHERE id = $1", str(query["_id"]))
-            if not row:
-                return []
-            doc = _decode_doc(json.loads(row["doc"]))
-            doc["_id"] = row["id"]
-            return [doc]
+    def _fetch_all_sync(self, query: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        with acquire_conn(self._pool) as conn:
+            with conn.cursor() as cur:
+                if query and list(query.keys()) == ["_id"] and not isinstance(query["_id"], dict):
+                    cur.execute(f"SELECT id, doc::text FROM {self._table} WHERE id = %s", (str(query["_id"]),))
+                    row = cur.fetchone()
+                    if not row:
+                        return []
+                    doc = _decode_doc(json.loads(row[1]))
+                    doc["_id"] = row[0]
+                    return [doc]
 
-        rows = await self._pool.fetch(f"SELECT id, doc FROM {self._table} ORDER BY created_at ASC")
-        matched: List[Dict[str, Any]] = []
-        for row in rows:
-            doc = _decode_doc(json.loads(row["doc"]))
-            doc["_id"] = row["id"]
-            if _match_query(doc, query):
-                matched.append(doc)
-        return matched
+                cur.execute(f"SELECT id, doc::text FROM {self._table} ORDER BY created_at ASC")
+                rows = cur.fetchall()
+                matched: List[Dict[str, Any]] = []
+                for row in rows:
+                    doc = _decode_doc(json.loads(row[1]))
+                    doc["_id"] = row[0]
+                    if _match_query(doc, query):
+                        matched.append(doc)
+                return matched
+
+    async def _fetch_all_matching(self, query: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        return await asyncio.to_thread(self._fetch_all_sync, query)
 
     def find(self, query: Optional[Dict[str, Any]] = None) -> PgCursor:
         return PgCursor(self, query)
@@ -232,8 +245,12 @@ class PgCollection:
 
     async def count_documents(self, query: Optional[Dict[str, Any]] = None) -> int:
         if not query:
-            val = await self._pool.fetchval(f"SELECT COUNT(*) FROM {self._table}")
-            return int(val or 0)
+            def _count():
+                with acquire_conn(self._pool) as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(f"SELECT COUNT(*) FROM {self._table}")
+                        return int(cur.fetchone()[0] or 0)
+            return await asyncio.to_thread(_count)
         docs = await self._fetch_all_matching(query)
         return len(docs)
 
@@ -242,30 +259,40 @@ class PgCollection:
         doc_id = str(copy.get("_id") or uuid.uuid4().hex[:24])
         copy["_id"] = doc_id
         encoded = json.dumps(_encode_doc(copy), ensure_ascii=False)
-        await self._pool.execute(
-            f"INSERT INTO {self._table} (id, doc) VALUES ($1, $2::jsonb)",
-            doc_id,
-            encoded,
-        )
+
+        def _ins():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f"INSERT INTO {self._table} (id, doc) VALUES (%s, %s::jsonb)",
+                        (doc_id, encoded),
+                    )
+
+        await asyncio.to_thread(_ins)
         doc["_id"] = doc_id
         return InsertOneResult(doc_id)
 
     async def insert_many(self, docs: List[Dict[str, Any]]) -> InsertManyResult:
+        prepared: List[Tuple[str, str]] = []
         ids: List[str] = []
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                for doc in docs:
-                    copy = dict(doc)
-                    doc_id = str(copy.get("_id") or uuid.uuid4().hex[:24])
-                    copy["_id"] = doc_id
-                    encoded = json.dumps(_encode_doc(copy), ensure_ascii=False)
-                    await conn.execute(
-                        f"INSERT INTO {self._table} (id, doc) VALUES ($1, $2::jsonb)",
-                        doc_id,
-                        encoded,
-                    )
-                    doc["_id"] = doc_id
-                    ids.append(doc_id)
+        for doc in docs:
+            copy = dict(doc)
+            doc_id = str(copy.get("_id") or uuid.uuid4().hex[:24])
+            copy["_id"] = doc_id
+            doc["_id"] = doc_id
+            prepared.append((doc_id, json.dumps(_encode_doc(copy), ensure_ascii=False)))
+            ids.append(doc_id)
+
+        def _ins_many():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    for doc_id, encoded in prepared:
+                        cur.execute(
+                            f"INSERT INTO {self._table} (id, doc) VALUES (%s, %s::jsonb)",
+                            (doc_id, encoded),
+                        )
+
+        await asyncio.to_thread(_ins_many)
         return InsertManyResult(ids)
 
     async def update_one(
@@ -290,11 +317,16 @@ class PgCollection:
         existing.update(set_fields)
         doc_id = str(existing["_id"])
         encoded = json.dumps(_encode_doc(existing), ensure_ascii=False)
-        await self._pool.execute(
-            f"UPDATE {self._table} SET doc = $2::jsonb WHERE id = $1",
-            doc_id,
-            encoded,
-        )
+
+        def _upd():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f"UPDATE {self._table} SET doc = %s::jsonb WHERE id = %s",
+                        (encoded, doc_id),
+                    )
+
+        await asyncio.to_thread(_upd)
         return UpdateResult(1, 1)
 
     async def update_many(self, query: Dict[str, Any], update: Dict[str, Any]) -> UpdateResult:
@@ -302,24 +334,34 @@ class PgCollection:
         if not docs:
             return UpdateResult(0, 0)
         set_fields = update.get("$set", update)
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                for doc in docs:
-                    doc.update(set_fields)
-                    doc_id = str(doc["_id"])
-                    encoded = json.dumps(_encode_doc(doc), ensure_ascii=False)
-                    await conn.execute(
-                        f"UPDATE {self._table} SET doc = $2::jsonb WHERE id = $1",
-                        doc_id,
-                        encoded,
-                    )
+
+        def _upd_many():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    for doc in docs:
+                        doc.update(set_fields)
+                        doc_id = str(doc["_id"])
+                        encoded = json.dumps(_encode_doc(doc), ensure_ascii=False)
+                        cur.execute(
+                            f"UPDATE {self._table} SET doc = %s::jsonb WHERE id = %s",
+                            (encoded, doc_id),
+                        )
+
+        await asyncio.to_thread(_upd_many)
         return UpdateResult(len(docs), len(docs))
 
     async def delete_one(self, query: Dict[str, Any]) -> DeleteResult:
         existing = await self.find_one(query)
         if not existing:
             return DeleteResult(0)
-        await self._pool.execute(f"DELETE FROM {self._table} WHERE id = $1", str(existing["_id"]))
+        doc_id = str(existing["_id"])
+
+        def _del():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(f"DELETE FROM {self._table} WHERE id = %s", (doc_id,))
+
+        await asyncio.to_thread(_del)
         return DeleteResult(1)
 
     async def delete_many(self, query: Dict[str, Any]) -> DeleteResult:
@@ -327,12 +369,18 @@ class PgCollection:
         if not docs:
             return DeleteResult(0)
         ids = [str(d["_id"]) for d in docs]
-        await self._pool.execute(f"DELETE FROM {self._table} WHERE id = ANY($1::text[])", ids)
+
+        def _del_many():
+            with acquire_conn(self._pool) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(f"DELETE FROM {self._table} WHERE id = ANY(%s)", (ids,))
+
+        await asyncio.to_thread(_del_many)
         return DeleteResult(len(ids))
 
 
 class PgDatabase:
-    def __init__(self, pool: asyncpg.Pool):
+    def __init__(self, pool: ThreadedConnectionPool):
         self.pool = pool
         self.devices = PgCollection(pool, "devices")
         self.channels = PgCollection(pool, "channels")
@@ -341,36 +389,42 @@ class PgDatabase:
 
 
 class DatabaseState:
-    pool: Optional[asyncpg.Pool] = None
+    pool: Optional[ThreadedConnectionPool] = None
     db: Optional[PgDatabase] = None
 
 
 db_state = DatabaseState()
 
 
+def _init_pool_sync(dsn: str) -> ThreadedConnectionPool:
+    pool = ThreadedConnectionPool(minconn=1, maxconn=8, dsn=dsn, connect_timeout=10)
+    with acquire_conn(pool) as conn:
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS camera;")
+            for tbl in ("devices", "channels", "events", "settings"):
+                cur.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS camera."{tbl}" (
+                        id TEXT PRIMARY KEY,
+                        doc JSONB NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    );
+                    """
+                )
+    return pool
+
+
 async def connect_to_db():
-    """Kết nối chung PostgreSQL của ERP với cơ chế tự chờ khởi động và tạo schema riêng `camera`."""
+    """Kết nối chung PostgreSQL của ERP (psycopg2 pool) và tạo schema riêng `camera`."""
     dsn = settings.pg_dsn
     last_err = None
     for attempt in range(1, 21):
         try:
-            logger.info(f"Connecting to ERP PostgreSQL (attempt {attempt}/20)...")
-            pool = await asyncpg.create_pool(dsn=dsn, min_size=1, max_size=8, timeout=10)
-            async with pool.acquire() as conn:
-                await conn.execute("CREATE SCHEMA IF NOT EXISTS camera;")
-                for tbl in ("devices", "channels", "events", "settings"):
-                    await conn.execute(
-                        f"""
-                        CREATE TABLE IF NOT EXISTS camera."{tbl}" (
-                            id TEXT PRIMARY KEY,
-                            doc JSONB NOT NULL,
-                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                        );
-                        """
-                    )
+            logger.info(f"Connecting Camera module to ERP PostgreSQL (attempt {attempt}/20)...")
+            pool = await asyncio.to_thread(_init_pool_sync, dsn)
             db_state.pool = pool
             db_state.db = PgDatabase(pool)
-            logger.info("✅ Connected to PostgreSQL (schema: camera) successfully!")
+            logger.info("✅ Camera module connected to PostgreSQL (schema: camera)!")
             return
         except Exception as e:
             last_err = e
@@ -381,15 +435,15 @@ async def connect_to_db():
 
 async def close_db_connection():
     if db_state.pool:
-        await db_state.pool.close()
+        db_state.pool.closeall()
         db_state.pool = None
         db_state.db = None
-        logger.info("PostgreSQL connection closed.")
+        logger.info("PostgreSQL connection pool closed.")
 
 
 def get_db() -> Optional[PgDatabase]:
     return db_state.db
 
 
-def get_pool() -> Optional[asyncpg.Pool]:
+def get_pool() -> Optional[ThreadedConnectionPool]:
     return db_state.pool

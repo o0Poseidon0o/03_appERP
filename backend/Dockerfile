@@ -1,36 +1,43 @@
-# 1. Sử dụng Node 24 bản Alpine (Siêu nhẹ)
+# 1. Sử dụng Node 24 bản Alpine (Siêu nhẹ - gộp luôn Python Camera Service trong cùng 1 container)
 FROM node:24-alpine
 
-# 2. Cài đặt thêm các thư viện cần thiết cho Prisma trên Alpine
-# (OpenSSL và libc6-compat là bắt buộc để Prisma Engine chạy được trên Alpine)
-RUN apk add --no-cache openssl libc6-compat
-
+# 2. Thiết lập múi giờ Việt Nam & cài đặt các thư viện hệ thống + Python prebuilt (không cần biên dịch C/Rust)
+ENV TZ=Asia/Ho_Chi_Minh
 RUN apk add --no-cache \
+    tzdata \
     openssl \
     libc6-compat \
     python3 \
     py3-pip \
-    nmap
+    py3-psycopg2 \
+    py3-pydantic \
+    py3-httpx \
+    py3-openpyxl \
+    py3-jwt \
+    nmap \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone
 
-# 2. Cài thư viện python-nmap
-# Lưu ý: Thêm cờ --break-system-packages để tránh lỗi trên các bản Linux mới (như Ubuntu 24/Debian 12)
-RUN pip3 install python-nmap --break-system-packages
-# -------------------------------------
-# 3. Tạo thư mục làm việc
+# 3. Cài đặt gói Python thuần nhẹ cho Quét mạng LAN (python-nmap) & Giám sát Camera (fastapi, uvicorn)
+RUN pip3 install --no-cache-dir --break-system-packages \
+    python-nmap \
+    fastapi \
+    uvicorn
+
+# 4. Tạo thư mục làm việc & cài thư viện Node.js
 WORKDIR /app
-
-# 4. Copy package.json và cài thư viện
 COPY package*.json ./
 RUN npm install
 
-# 5. Copy toàn bộ code
+# 5. Copy toàn bộ mã nguồn (bao gồm backend/src và backend/camera)
 COPY . .
+RUN sed -i 's/\r$//' /app/start.sh && chmod +x /app/start.sh
 
 # 6. Sinh Prisma Client (BẮT BUỘC)
 RUN npx prisma generate
 
-# 7. Mở port
-EXPOSE 3000
+# 7. Mở cổng nội bộ: 3000 (ERP API + Agent) và 8000 (Camera FastAPI nội bộ cho Nginx proxy)
+EXPOSE 3000 8000
 
-# 8. Tự động chờ PostgreSQL sẵn sàng (tránh lỗi lần đầu bật trên server mới), đồng bộ bảng Prisma và chạy server
-CMD ["sh", "-c", "i=0; until npx prisma db push --accept-data-loss; do i=$((i+1)); if [ $i -ge 20 ]; then echo '❌ Không thể kết nối PostgreSQL sau 20 lần thử!'; exit 1; fi; echo \"⏳ Đang chờ PostgreSQL sẵn sàng ($i/20)...\"; sleep 3; done && npm run dev"]
+# 8. Khởi chạy đồng bộ DB + Camera FastAPI + ERP Backend trong cùng 1 container
+CMD ["sh", "/app/start.sh"]

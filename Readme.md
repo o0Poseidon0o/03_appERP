@@ -8,10 +8,9 @@ Hệ thống hỗ trợ đa ngôn ngữ (**Tiếng Việt / English / 日本語*
 03_appERP/
 ├── setup.sh                         # Cài đặt 1-Click tự động cho máy chủ Ubuntu mới
 ├── HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md # Cẩm nang cài đặt & vận hành chi tiết từ A-Z
-├── docker-compose.yml               # Khởi chạy 4 container: PostgreSQL 15 + Backend + Camera (Dahua) + Frontend
+├── docker-compose.yml               # Khởi chạy đúng 3 container: PostgreSQL 15 + Backend (gộp Camera) + Frontend
 ├── .env.example                     # File mẫu biến môi trường
-├── backend/                         # Mã nguồn API (Node.js, Express, Prisma, Socket.IO)
-├── camera-service/                  # Dịch vụ Giám sát Camera & Đầu thu Dahua NVR (FastAPI + PostgreSQL)
+├── backend/                         # Mã nguồn API (Node.js/Prisma + Python Camera Dahua trong backend/camera/)
 ├── fontend/                         # Mã nguồn Web UI (React, Vite, Ant Design, Tailwind v4)
 ├── agents/                          # Bộ cài Agent quét phần cứng/phần mềm (nguồn duy nhất)
 │   ├── windows/                     # PowerShell (Win 10/11), VBScript (Win 7/8), file .bat hỗ trợ
