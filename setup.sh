@@ -104,7 +104,8 @@ echo -e "${BOLD}   CAI DAT TU DONG HE THONG ERP & QUAN LY TAI SAN IT (1-CLICK)  
 echo -e "${CYAN}=================================================================${NC}"
 echo ""
 
-# Tu dong cho Ubuntu ket thuc cap nhat nen (unattended-upgrades / dpkg lock) tren may chu moi cai
+# Tu dong cho Ubuntu ket thuc cap nhat nen (unattended-upgrade / dpkg lock) tren may chu moi cai
+# Luu y: KHONG dung 'pgrep -x unattended-upgr' vi daemon 'unattended-upgrade-shutdown' chay vinh vien cung ten 15 ky tu!
 wait_for_apt_lock() {
     local waited=0
     local locked=1
@@ -116,9 +117,8 @@ wait_for_apt_lock() {
                || fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
                 locked=1
             fi
-        fi
-        if [ "$locked" -eq 0 ] && command -v pgrep >/dev/null 2>&1; then
-            if pgrep -x "unattended-upgr" >/dev/null 2>&1 \
+        elif command -v pgrep >/dev/null 2>&1; then
+            if pgrep -f "/usr/bin/unattended-upgrade($|[[:space:]])" >/dev/null 2>&1 \
                || pgrep -x "apt-get" >/dev/null 2>&1 \
                || pgrep -x "dpkg" >/dev/null 2>&1; then
                 locked=1
@@ -126,12 +126,12 @@ wait_for_apt_lock() {
         fi
         if [ "$locked" -eq 1 ]; then
             if [ "$waited" -eq 0 ]; then
-                echo -e "  ${YELLOW}-> Ubuntu dang chay cap nhat nen (unattended-upgrades), dang tu dong cho xong roi cai tiep...${NC}"
+                echo -e "  ${YELLOW}-> Ubuntu dang chay cap nhat nen (unattended-upgrade), dang tu dong cho nha khoa apt...${NC}"
             fi
             printf "."
             sleep 3
             waited=$((waited + 3))
-            if [ "$waited" -ge 300 ]; then
+            if [ "$waited" -ge 120 ]; then
                 echo ""
                 break
             fi
