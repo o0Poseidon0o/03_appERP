@@ -167,6 +167,28 @@ read_env_val() {
     echo "$val"
 }
 
+# Doc file .env an toan theo tung dong (KHONG dung 'source .env' de tranh loi khoang trang nhu APP_TITLE=tech ERP hoac ky tu dac biet &, $, !)
+load_env_file() {
+    local env_file="$1"
+    [ -f "$env_file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            ""|\#*) continue ;;
+        esac
+        if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            local key="${line%%=*}"
+            local val="${line#*=}"
+            if [[ "$val" =~ ^\".*\"$ ]]; then
+                val="${val:1:${#val}-2}"
+            elif [[ "$val" =~ ^\'.*\'$ ]]; then
+                val="${val:1:${#val}-2}"
+            fi
+            export "${key}=${val}"
+        fi
+    done < "$env_file"
+}
+
 AUTO_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 [ -z "$AUTO_IP" ] && AUTO_IP="127.0.0.1"
 
@@ -260,7 +282,12 @@ if [ "$NEED_WIZARD" = "y" ]; then
     SERVER_IP="${IN_IP:-$AUTO_IP}"
 
     read -r -p "  3. Cong truy cap Web [Mac dinh: 90]: " IN_WEB_PORT
-    WEB_PORT="${IN_WEB_PORT:-90}"
+    IN_WEB_PORT="${IN_WEB_PORT// /}"
+    if [[ "$IN_WEB_PORT" =~ ^[0-9]+$ ]] && [ "$IN_WEB_PORT" -ge 1 ] && [ "$IN_WEB_PORT" -le 65535 ]; then
+        WEB_PORT="$IN_WEB_PORT"
+    else
+        WEB_PORT="90"
+    fi
 
     API_PORT="3000"
     FRONTEND_URL="http://${SERVER_IP}:${WEB_PORT}"
@@ -364,25 +391,60 @@ else
     echo -e "${YELLOW}[3/6] Dang nap bien moi truong tu .env...${NC}"
 fi
 
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+load_env_file ".env"
 
 mkdir -p backend/uploads backups
 
 # -----------------------------------------------------------------------------
-# BUOC 4: MO CONG TUONG LUA (NEU UFW DANG BAT)
+# BUOC 4: TU DONG MO CONG TUONG LUA (UFW / FIREWALLD / IPTABLES) THEO CONG DA CHON
 # -----------------------------------------------------------------------------
 echo ""
-echo -e "${YELLOW}[4/6] Kiem tra tuong lua (UFW)...${NC}"
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-    ufw allow "${WEB_PORT:-90}/tcp" >/dev/null 2>&1 || true
-    ufw allow "${API_PORT:-3000}/tcp" >/dev/null 2>&1 || true
-    echo -e "  ${GREEN}-> Da mo cong ${WEB_PORT:-90} (Web) va ${API_PORT:-3000} (Agent API) tren UFW.${NC}"
-else
-    echo "  -> UFW khong bat hoac chua cai, bo qua buoc nay."
-fi
+echo -e "${YELLOW}[4/6] Tu dong mo cong tuong lua Ubuntu (${WEB_PORT:-90} & ${API_PORT:-3000})...${NC}"
+open_firewall_ports() {
+    local web_port="${1:-90}"
+    local api_port="${2:-3000}"
+
+    if command -v ufw >/dev/null 2>&1; then
+        local ssh_port=""
+        if [ -n "${SSH_CONNECTION:-}" ]; then
+            ssh_port="$(echo "$SSH_CONNECTION" | awk '{print $4}')"
+        fi
+        [ -z "$ssh_port" ] && ssh_port="$(grep -E '^[[:space:]]*Port[[:space:]]+[0-9]+' /etc/ssh/sshd_config 2>/dev/null | awk '{print $2}' | tail -n 1)"
+        [ -z "$ssh_port" ] && ssh_port="22"
+
+        ufw allow "${ssh_port}/tcp" >/dev/null 2>&1 || true
+        ufw allow "${web_port}/tcp" comment "ERP Web" >/dev/null 2>&1 || ufw allow "${web_port}/tcp" >/dev/null 2>&1 || true
+        ufw allow "${api_port}/tcp" comment "ERP Agent API" >/dev/null 2>&1 || ufw allow "${api_port}/tcp" >/dev/null 2>&1 || true
+
+        if ufw status 2>/dev/null | grep -q "Status: active"; then
+            ufw reload >/dev/null 2>&1 || true
+            echo -e "  ${GREEN}-> [UFW] Da tu dong mo cong ${web_port}/tcp (Web) va ${api_port}/tcp (Agent API)!${NC}"
+        else
+            echo -e "  ${GREEN}-> [UFW] Da khai bao san quy tac mo cong ${web_port}/tcp (Web), ${api_port}/tcp (API) va SSH ${ssh_port}/tcp.${NC}"
+            echo "     (UFW hien dang tat nen LAN truy cap duoc ngay; neu sau nay bat UFW, cong nay da duoc mo san.)"
+        fi
+        return 0
+    fi
+
+    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+        firewall-cmd --permanent --add-port="${web_port}/tcp" >/dev/null 2>&1 || true
+        firewall-cmd --permanent --add-port="${api_port}/tcp" >/dev/null 2>&1 || true
+        firewall-cmd --reload >/dev/null 2>&1 || true
+        echo -e "  ${GREEN}-> [firewalld] Da tu dong mo cong ${web_port}/tcp (Web) va ${api_port}/tcp (Agent API)!${NC}"
+        return 0
+    fi
+
+    if command -v iptables >/dev/null 2>&1; then
+        iptables -C INPUT -p tcp --dport "$web_port" -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport "$web_port" -j ACCEPT 2>/dev/null || true
+        iptables -C INPUT -p tcp --dport "$api_port" -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport "$api_port" -j ACCEPT 2>/dev/null || true
+        echo -e "  ${GREEN}-> [iptables] Da tu dong mo cong ${web_port}/tcp (Web) va ${api_port}/tcp (Agent API)!${NC}"
+        return 0
+    fi
+
+    echo "  -> Khong phat hien tuong lua chan cong, he thong san sang truy cap."
+}
+
+open_firewall_ports "${WEB_PORT:-90}" "${API_PORT:-3000}"
 
 # -----------------------------------------------------------------------------
 # BUOC 5: DON CONTAINER CU & BUILD / KHOI CHAY DOCKER
@@ -404,9 +466,16 @@ echo ""
 echo -e "${YELLOW}[6/6] Dang cho Backend ket noi Database va san sang...${NC}"
 READY=0
 for i in $(seq 1 30); do
-    if curl -fsS "http://127.0.0.1:${API_PORT:-3000}/api/system/branding" >/dev/null 2>&1; then
-        READY=1
-        break
+    if command -v curl >/dev/null 2>&1; then
+        if curl -fsS "http://127.0.0.1:${API_PORT:-3000}/api/system/branding" >/dev/null 2>&1; then
+            READY=1
+            break
+        fi
+    elif command -v wget >/dev/null 2>&1; then
+        if wget -qO- "http://127.0.0.1:${API_PORT:-3000}/api/system/branding" >/dev/null 2>&1; then
+            READY=1
+            break
+        fi
     fi
     printf "."
     sleep 2
@@ -441,8 +510,9 @@ echo "  2. Bam nut 'Bo cai Agent' -> Tai ve chay tren may con."
 echo "     (He thong da TU DONG nhung san IP ${SERVER_IP} va ma bao mat!)"
 echo ""
 echo -e "${CYAN}LENH HUU ICH:${NC}"
-echo "  - Cap nhat code : git pull && sudo bash deploy_ubuntu.sh"
+echo "  - Cap nhat code : git pull && sudo bash scripts/deploy.sh"
 echo "  - Cau hinh Mail : sudo bash setup.sh --email"
-echo "  - Sao luu DB    : sudo bash backup_db.sh"
-echo "  - Khoi phuc DB  : sudo bash restore_db.sh backups/<ten_file>.sql"
+echo "  - Sao luu DB    : sudo bash scripts/backup_db.sh"
+echo "  - Khoi phuc DB  : sudo bash scripts/restore_db.sh backups/<ten_file>.sql"
+echo "  - Huong dan     : HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md"
 echo ""

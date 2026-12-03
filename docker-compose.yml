@@ -56,7 +56,7 @@ services:
       MAIL_PASS: ${MAIL_PASS:-}
     volumes:
       - ./backend/uploads:/app/uploads
-      - ./fontend/public/agent:/app/agent_templates:ro
+      - ./agents:/app/agent_templates:ro
     logging:
       driver: "json-file"
       options:

@@ -4,22 +4,24 @@ import path from "path";
 
 const router = Router();
 
-const ALLOWED_AGENT_FILES: Record<string, { isWindows: boolean; mime: string }> = {
-  "powershell_phancung.ps1": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "vbscript_phancung.vbs": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "cai_dat_tu_dong_windows.bat": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "cai_dat_win7_win8.bat": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "chay_agent_windows.bat": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "sua_wmi.bat": { isWindows: true, mime: "text/plain; charset=utf-8" },
-  "ubuntu_agent.sh": { isWindows: false, mime: "text/x-shellscript; charset=utf-8" },
-  "cai_dat_tu_dong_ubuntu.sh": { isWindows: false, mime: "text/x-shellscript; charset=utf-8" },
+const ALLOWED_AGENT_FILES: Record<string, { subdir: "windows" | "ubuntu"; isWindows: boolean; mime: string }> = {
+  "powershell_phancung.ps1": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "vbscript_phancung.vbs": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "cai_dat_tu_dong_windows.bat": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "cai_dat_win7_win8.bat": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "chay_agent_windows.bat": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "sua_wmi.bat": { subdir: "windows", isWindows: true, mime: "text/plain; charset=utf-8" },
+  "ubuntu_agent.sh": { subdir: "ubuntu", isWindows: false, mime: "text/x-shellscript; charset=utf-8" },
+  "cai_dat_tu_dong_ubuntu.sh": { subdir: "ubuntu", isWindows: false, mime: "text/x-shellscript; charset=utf-8" },
 };
 
 const DEFAULT_IP_PLACEHOLDER = "192.168.20.17";
 const DEFAULT_SECRET_PLACEHOLDER = "@Towa2026!#Secure_Agent_998811_AbCdEf";
 
-function resolveAgentTemplatePath(filename: string): string | null {
+function resolveAgentTemplatePath(filename: string, subdir: "windows" | "ubuntu"): string | null {
   const candidates = [
+    path.join(process.cwd(), "agent_templates", subdir, filename),
+    path.resolve(process.cwd(), "..", "agents", subdir, filename),
     path.join(process.cwd(), "agent_templates", filename),
     path.resolve(process.cwd(), "..", "fontend", "public", "agent", filename),
     path.resolve(process.cwd(), "..", filename),
@@ -57,7 +59,7 @@ router.get("/:filename", (req: Request, res: Response) => {
     return res.status(404).send("Agent file not found");
   }
 
-  const filePath = resolveAgentTemplatePath(filename);
+  const filePath = resolveAgentTemplatePath(filename, meta.subdir);
   if (!filePath) {
     return res.status(404).send(`Template file missing on server: ${filename}`);
   }
@@ -87,13 +89,16 @@ router.get("/:filename", (req: Request, res: Response) => {
       content = content
         .replace(/set\s+"WEB_PORT=90"/g, `set "WEB_PORT=${webPort}"`)
         .replace(/WEB_PORT="90"/g, `WEB_PORT="${webPort}"`)
+        .replace(/:90\/agent\//g, `:${webPort}/agent/`)
+        .replace(/:90\/api\//g, `:${webPort}/api/`)
         .replace(new RegExp(`http://${serverHost.replace(/\./g, "\\.")}:90`, "g"), `http://${serverHost}:${webPort}`);
     }
     if (apiPort !== "3000") {
       content = content
         .replace(/\$ServerPort\s*=\s*"3000"/g, `$ServerPort = "${apiPort}"`)
         .replace(/ServerPort\s*=\s*"3000"/g, `ServerPort = "${apiPort}"`)
-        .replace(/SERVER_PORT="3000"/g, `SERVER_PORT="${apiPort}"`);
+        .replace(/SERVER_PORT="3000"/g, `SERVER_PORT="${apiPort}"`)
+        .replace(/:3000\/api\//g, `:${apiPort}/api/`);
     }
 
     // 4. Chuẩn hóa xuống dòng: CRLF cho Windows (.bat/.vbs/.ps1), LF thuần cho Linux (.sh)

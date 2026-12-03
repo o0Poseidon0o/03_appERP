@@ -1,22 +1,40 @@
 #!/usr/bin/env bash
 # =============================================================================
 # SAO LUU DATABASE POSTGRESQL (1-CLICK BACKUP)
+# Cach dung: sudo bash scripts/backup_db.sh
 # =============================================================================
 
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
 
 if [ ! -f ".env" ]; then
     echo "[LOI] Khong tim thay file .env! Hay chay sudo bash setup.sh truoc."
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+load_env_file() {
+    local env_file="$1"
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            ""|\#*) continue ;;
+        esac
+        if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            local key="${line%%=*}"
+            local val="${line#*=}"
+            if [[ "$val" =~ ^\".*\"$ ]]; then
+                val="${val:1:${#val}-2}"
+            elif [[ "$val" =~ ^\'.*\'$ ]]; then
+                val="${val:1:${#val}-2}"
+            fi
+            export "${key}=${val}"
+        fi
+    done < "$env_file"
+}
+
+load_env_file ".env"
 
 mkdir -p backups
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"

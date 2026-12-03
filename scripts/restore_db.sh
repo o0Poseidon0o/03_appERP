@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # =============================================================================
 # KHOI PHUC DATABASE POSTGRESQL TU FILE BACKUP (.sql)
-# Cach dung: sudo bash restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql
+# Cach dung: sudo bash scripts/restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql
 # =============================================================================
 
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+ORIG_PWD="$(pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
 
 BACKUP_FILE="$1"
+if [ -n "$BACKUP_FILE" ] && [ ! -f "$BACKUP_FILE" ] && [ -f "${ORIG_PWD}/${BACKUP_FILE}" ]; then
+    BACKUP_FILE="${ORIG_PWD}/${BACKUP_FILE}"
+fi
+
 if [ -z "$BACKUP_FILE" ] || [ ! -f "$BACKUP_FILE" ]; then
     echo "[LOI] Vui long chi dinh file .sql can khoi phuc!"
-    echo "Cach dung: sudo bash restore_db.sh backups/<ten_file>.sql"
+    echo "Cach dung: sudo bash scripts/restore_db.sh backups/<ten_file>.sql"
     echo ""
     echo "Cac file backup hien co trong backups/:"
     ls -lh backups/*.sql 2>/dev/null || echo "  (Chua co file backup nao)"
@@ -24,10 +29,27 @@ if [ ! -f ".env" ]; then
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+load_env_file() {
+    local env_file="$1"
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            ""|\#*) continue ;;
+        esac
+        if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            local key="${line%%=*}"
+            local val="${line#*=}"
+            if [[ "$val" =~ ^\".*\"$ ]]; then
+                val="${val:1:${#val}-2}"
+            elif [[ "$val" =~ ^\'.*\'$ ]]; then
+                val="${val:1:${#val}-2}"
+            fi
+            export "${key}=${val}"
+        fi
+    done < "$env_file"
+}
+
+load_env_file ".env"
 
 echo "[CANH BAO] Du lieu hien tai se bi ghi de boi file: ${BACKUP_FILE}"
 read -r -p "Nhap 'YES' de xac nhan khoi phuc: " CONFIRM

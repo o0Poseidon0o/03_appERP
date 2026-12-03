@@ -119,11 +119,11 @@ Tất cả lệnh chạy bên trong thư mục dự án (`cd 03_appERP`):
 
 | Khi bạn cần... | Gõ lệnh này |
 | :--- | :--- |
-| **Cập nhật tính năng mới từ GitHub** | `git pull && sudo bash deploy_ubuntu.sh` |
+| **Cập nhật tính năng mới từ GitHub** | `git pull && sudo bash scripts/deploy.sh` |
 | **Cài đặt hoặc đổi Gmail gửi thông báo** | `sudo bash setup.sh --email` |
 | **Cấu hình lại toàn bộ (Đổi tên công ty, IP, Cổng Web...)** | `sudo bash setup.sh --reconfig` |
-| **Sao lưu (Backup) toàn bộ Database ra file `.sql`** | `sudo bash backup_db.sh` *(file lưu trong thư mục `backups/`)* |
-| **Khôi phục (Restore) Database từ file backup** | `sudo bash restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql` |
+| **Sao lưu (Backup) toàn bộ Database ra file `.sql`** | `sudo bash scripts/backup_db.sh` *(file lưu trong thư mục `backups/`)* |
+| **Khôi phục (Restore) Database từ file backup** | `sudo bash scripts/restore_db.sh backups/erp_backup_YYYYMMDD_HHMMSS.sql` |
 | **Kiểm tra 3 dịch vụ (DB, Backend, Frontend) có đang chạy không** | `docker ps` *(cả 3 container phải báo `Up`)* |
 | **Xem nhật ký hoạt động / lỗi của Backend** | `docker logs -f --tail 100 erp_backend` *(bấm `Ctrl + C` để thoát)* |
 | **Khởi động lại nhanh toàn bộ hệ thống** | `docker restart erp_db erp_backend erp_frontend` |
@@ -132,16 +132,15 @@ Tất cả lệnh chạy bên trong thư mục dự án (`cd 03_appERP`):
 
 ## PHẦN 6: XỬ LÝ NHANH CÁC TÌNH HUỐNG HAY GẶP
 
-1. **Máy tính khác trong mạng LAN không mở được `http://<IP>:90`**:
-   - Kiểm tra xem máy chủ đã mở tường lửa chưa: `sudo ufw allow 90/tcp && sudo ufw allow 3000/tcp`.
-   - Kiểm tra container đang chạy: `docker ps`.
+1. **Máy tính khác trong mạng LAN không mở được `http://<IP>:<Cổng Web>`**:
+   - `setup.sh` đã **tự động mở cổng Web bạn chọn và cổng 3000** trên tường lửa Ubuntu (UFW/firewalld/iptables). Nếu vẫn chưa vào được, kiểm tra lại bằng `sudo ufw status` và `docker ps`.
 2. **Chạy Agent trên máy con nhưng không thấy hiện lên Web**:
    - Đảm bảo cổng `3000` trên máy chủ Ubuntu đã mở.
    - Đảm bảo file Agent được **tải trực tiếp từ nút "Bộ cài Agent" của chính máy chủ mới** (không copy nhầm file Agent cũ của công ty khác vì khác IP và khác mã bảo mật `AGENT_SECRET_KEY`).
 3. **Trên máy chủ cũ (`192.168.20.17`) đã cài từ trước**:
-   - Khi chạy `git pull && sudo bash deploy_ubuntu.sh`, hệ thống tự động nhận diện file `backend/.env` cũ và giữ nguyên kết nối tới PostgreSQL cũ (`towaERP`), **không bị hỏi khai báo lại và không mất dữ liệu cũ**.
+   - Khi chạy `git pull && sudo bash scripts/deploy.sh`, hệ thống tự động nhận diện file `backend/.env` cũ và giữ nguyên kết nối tới PostgreSQL cũ (`towaERP`), **không bị hỏi khai báo lại và không mất dữ liệu cũ**.
 4. **Cài lịch tự động Backup Database lúc 23:00 mỗi tối** *(khuyên dùng)*:
    Chạy 1 lần trên máy chủ Ubuntu:
    ```bash
-   (crontab -l 2>/dev/null; echo "0 23 * * * cd $(pwd) && bash backup_db.sh >/dev/null 2>&1") | crontab -
+   (crontab -l 2>/dev/null; echo "0 23 * * * cd $(pwd) && bash scripts/backup_db.sh >/dev/null 2>&1") | crontab -
    ```
