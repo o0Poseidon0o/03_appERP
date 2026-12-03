@@ -428,10 +428,27 @@ const CameraManagement: React.FC = () => {
           mock_storage_status: vals.mock_storage_status || 'normal',
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setTestConnResult({
+          success: false,
+          message:
+            (data && (data.detail || data.message)) ||
+            tr(
+              `Không kết nối được dịch vụ Camera (HTTP ${res.status}). Hãy kiểm tra trạng thái dịch vụ trong Quản trị Máy chủ.`,
+              `Unable to reach Camera service (HTTP ${res.status}).`,
+              `カメラサービスに接続できません（HTTP ${res.status}）。`
+            ),
+        });
+        return;
+      }
       setTestConnResult(data);
-      if (data.success && data.channel_count) {
-        deviceForm.setFieldValue('channel_count', data.channel_count);
+      const detectedCh = data.details?.channels || data.channel_count;
+      if (data.success && detectedCh) {
+        deviceForm.setFieldValue('channel_count', detectedCh);
+      }
+      if (data.success && data.details?.serial && !deviceForm.getFieldValue('serial_no')) {
+        deviceForm.setFieldValue('serial_no', data.details.serial);
       }
     } catch (err: any) {
       setTestConnResult({ success: false, message: err.message });
@@ -487,8 +504,8 @@ const CameraManagement: React.FC = () => {
   const handleCheckStorage = async (dev: CameraDevice) => {
     try {
       const res = await authFetch(`/devices/${dev.id}/check-storage`, { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Error');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
       message.info(data.message || tr('Đã kiểm tra ổ cứng', 'Storage checked', 'HDD診断完了'));
       await fetchCoreData(true);
     } catch (err: any) {

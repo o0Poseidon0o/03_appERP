@@ -53,7 +53,8 @@ elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet fire
     firewall-cmd --reload >/dev/null 2>&1 || true
 fi
 
-echo "=== [2/5] Don dep container cu ==="
+echo "=== [2/5] Don dep container cu & dam bao thu muc du lieu ==="
+mkdir -p backend/uploads backups
 docker container prune -f
 docker rm -f towa_backend towa_fontend erp_backend erp_frontend erp_camera 2>/dev/null || true
 

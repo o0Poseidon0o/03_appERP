@@ -69,6 +69,7 @@ export const en: TranslationDict = {
   'nav.roles': 'Roles & Permissions',
   'nav.menus': 'Menu Configuration',
   'nav.workflows': 'Workflow Setup',
+  'nav.serverAdmin': 'Server & DB Backup',
 
   // Auth
   'auth.smartManagement': 'Smart Enterprise Portal',

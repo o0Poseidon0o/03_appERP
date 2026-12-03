@@ -35,6 +35,7 @@ import maintenanceRoutes from './routes/itam/maintenance.routes';
 import router from './routes/ticket.routes';
 import networkRoutes from './routes/itam/networkRoutes';
 import agentFileRoutes from './routes/itam/agentFile.routes';
+import systemAdminRoutes from './routes/systemAdmin.routes';
 
 
 const app = express();
@@ -123,6 +124,9 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/itam/software", softwareInventoryRoutes);
 app.use("/api/itam/network", networkRoutes);
+
+// ---- Quản trị Máy chủ, Ổ cứng & Sao lưu / Khôi phục Database (SuperAdmin) ----
+app.use('/api/system-admin', systemAdminRoutes);
 
 
 

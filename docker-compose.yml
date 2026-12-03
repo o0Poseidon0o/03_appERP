@@ -59,6 +59,7 @@ services:
       TZ: Asia/Ho_Chi_Minh
     volumes:
       - ./backend/uploads:/app/uploads
+      - ./backups:/app/backups
       - ./agents:/app/agent_templates:ro
     logging:
       driver: "json-file"

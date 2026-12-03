@@ -1,14 +1,52 @@
 import os
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+import re
+from pathlib import Path
+
+
+def _load_fallback_dotenv() -> None:
+    """Đọc fallback file .env (backend/.env) cho các biến chưa được đặt trong môi trường container."""
+    candidates = [
+        Path(__file__).resolve().parent.parent / ".env",
+        Path("/app/.env"),
+    ]
+    for env_path in candidates:
+        if not env_path.is_file():
+            continue
+        try:
+            for raw_line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key = key.strip()
+                val = val.strip()
+                if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+                    val = val[1:-1]
+                if key and key not in os.environ:
+                    os.environ[key] = val
+        except Exception:
+            pass
+        break
+
+
+_load_fallback_dotenv()
 
 
 def sanitize_pg_dsn(raw_url: str) -> str:
-    """Loại bỏ query param Prisma (?schema=public) để psycopg2 kết nối trực tiếp PostgreSQL."""
+    """Loại bỏ query param Prisma (?schema=public) mà KHÔNG làm hỏng ký tự đặc biệt trong mật khẩu."""
     if not raw_url:
         return "postgresql://erp_admin:ErpStrongPass2026@db:5432/erp_itam"
-    parts = urlsplit(raw_url.strip())
-    q = [(k, v) for k, v in parse_qsl(parts.query) if k.lower() != "schema"]
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(q), parts.fragment))
+    cleaned = raw_url.strip()
+    if len(cleaned) >= 2 and ((cleaned[0] == '"' and cleaned[-1] == '"') or (cleaned[0] == "'" and cleaned[-1] == "'")):
+        cleaned = cleaned[1:-1].strip()
+    if "?" not in cleaned:
+        return cleaned
+    base, query = cleaned.split("?", 1)
+    kept_params = [
+        part for part in query.split("&")
+        if part and not re.match(r"^schema=", part, flags=re.IGNORECASE)
+    ]
+    return f"{base}?{'&'.join(kept_params)}" if kept_params else base
 
 
 class Settings:

@@ -67,6 +67,7 @@ export const vi = {
   'nav.roles': 'Phân quyền',
   'nav.menus': 'Cấu hình Menu',
   'nav.workflows': 'Cấu hình Quy trình',
+  'nav.serverAdmin': 'Máy chủ & Sao lưu DB',
 
   // Auth
   'auth.smartManagement': 'Quản trị Thông minh',

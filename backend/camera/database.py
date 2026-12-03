@@ -197,11 +197,11 @@ class PgCursor:
 
 
 class PgCollection:
-    """Lớp lưu trữ Document trên bảng JSONB trong PostgreSQL schema `camera` (an toàn tuyệt đối trước Prisma db push)."""
+    """Lớp lưu trữ Document trên bảng JSONB trong PostgreSQL public."camera_*" (đã khai báo chuẩn trong Prisma)."""
 
     def __init__(self, pool: ThreadedConnectionPool, table_name: str):
         self._pool = pool
-        self._table = f'camera."{table_name}"'
+        self._table = f'public."{table_name}"'
 
     def _fetch_all_sync(self, query: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
         with acquire_conn(self._pool) as conn:
@@ -382,15 +382,16 @@ class PgCollection:
 class PgDatabase:
     def __init__(self, pool: ThreadedConnectionPool):
         self.pool = pool
-        self.devices = PgCollection(pool, "devices")
-        self.channels = PgCollection(pool, "channels")
-        self.events = PgCollection(pool, "events")
-        self.settings = PgCollection(pool, "settings")
+        self.devices = PgCollection(pool, "camera_devices")
+        self.channels = PgCollection(pool, "camera_channels")
+        self.events = PgCollection(pool, "camera_events")
+        self.settings = PgCollection(pool, "camera_settings")
 
 
 class DatabaseState:
     pool: Optional[ThreadedConnectionPool] = None
     db: Optional[PgDatabase] = None
+    last_error: Optional[str] = None
 
 
 db_state = DatabaseState()
@@ -400,11 +401,10 @@ def _init_pool_sync(dsn: str) -> ThreadedConnectionPool:
     pool = ThreadedConnectionPool(minconn=1, maxconn=8, dsn=dsn, connect_timeout=10)
     with acquire_conn(pool) as conn:
         with conn.cursor() as cur:
-            cur.execute("CREATE SCHEMA IF NOT EXISTS camera;")
-            for tbl in ("devices", "channels", "events", "settings"):
+            for tbl in ("camera_devices", "camera_channels", "camera_events", "camera_settings"):
                 cur.execute(
                     f"""
-                    CREATE TABLE IF NOT EXISTS camera."{tbl}" (
+                    CREATE TABLE IF NOT EXISTS public."{tbl}" (
                         id TEXT PRIMARY KEY,
                         doc JSONB NOT NULL,
                         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -414,23 +414,42 @@ def _init_pool_sync(dsn: str) -> ThreadedConnectionPool:
     return pool
 
 
-async def connect_to_db():
-    """Kết nối chung PostgreSQL của ERP (psycopg2 pool) và tạo schema riêng `camera`."""
+async def try_connect_once() -> bool:
+    """Thử kết nối PostgreSQL 1 lần; không ném lỗi chết tiến trình FastAPI."""
+    if db_state.db is not None and db_state.pool is not None:
+        return True
     dsn = settings.pg_dsn
-    last_err = None
-    for attempt in range(1, 21):
-        try:
-            logger.info(f"Connecting Camera module to ERP PostgreSQL (attempt {attempt}/20)...")
-            pool = await asyncio.to_thread(_init_pool_sync, dsn)
-            db_state.pool = pool
-            db_state.db = PgDatabase(pool)
-            logger.info("✅ Camera module connected to PostgreSQL (schema: camera)!")
-            return
-        except Exception as e:
-            last_err = e
-            logger.warning(f"PostgreSQL not ready yet ({attempt}/20): {e}")
-            await asyncio.sleep(3)
-    raise RuntimeError(f"Failed to connect to PostgreSQL after 20 attempts: {last_err}")
+    try:
+        pool = await asyncio.to_thread(_init_pool_sync, dsn)
+        db_state.pool = pool
+        db_state.db = PgDatabase(pool)
+        db_state.last_error = None
+        logger.info("✅ Camera module connected to ERP PostgreSQL (tables: public.camera_*)!")
+        return True
+    except Exception as e:
+        db_state.last_error = str(e)
+        logger.warning(f"Camera PostgreSQL connection failed: {e}")
+        return False
+
+
+async def connect_to_db(max_attempts: int = 3, delay_seconds: float = 2.0) -> bool:
+    """Kết nối chung PostgreSQL của ERP (không crash uvicorn nếu DB tạm chưa sẵn sàng)."""
+    for attempt in range(1, max_attempts + 1):
+        logger.info(f"Connecting Camera module to ERP PostgreSQL (attempt {attempt}/{max_attempts})...")
+        if await try_connect_once():
+            return True
+        if attempt < max_attempts:
+            await asyncio.sleep(delay_seconds)
+    logger.error(f"Camera DB not ready after {max_attempts} initial attempts: {db_state.last_error}. Will keep retrying in background.")
+    return False
+
+
+async def reconnect_loop(interval_seconds: int = 5):
+    """Tự động thử kết nối lại PostgreSQL định kỳ nếu lúc khởi động chưa kết nối được."""
+    while db_state.db is None:
+        await asyncio.sleep(interval_seconds)
+        if await try_connect_once():
+            break
 
 
 async def close_db_connection():
@@ -447,3 +466,7 @@ def get_db() -> Optional[PgDatabase]:
 
 def get_pool() -> Optional[ThreadedConnectionPool]:
     return db_state.pool
+
+
+def get_last_db_error() -> Optional[str]:
+    return db_state.last_error

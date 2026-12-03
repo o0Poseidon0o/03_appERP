@@ -28,6 +28,7 @@ const DepartmentManagement = lazy(() => import("./pages/department/DepartmentMan
 const RoleManagement = lazy(() => import("./pages/Role/RoleManagement"));
 const MenuManagement = lazy(() => import("./pages/admin/MenuManagement"));
 const WorkflowManagement = lazy(() => import("./pages/admin/WorkflowManagement"));
+const ServerManagement = lazy(() => import("./pages/admin/ServerManagement"));
 
 // 4. IT Asset Management (ITAM)
 const AssetList = lazy(() => import("./pages/itam/AssetList"));
@@ -220,10 +221,11 @@ const AppContent = () => {
               <Route path="admin/roles" element={<RoleManagement />} />
             </Route>
 
-            {/* G. QUẢN LÝ MENU & WORKFLOW (Admin tối cao) */}
+            {/* G. QUẢN LÝ MENU, WORKFLOW & MÁY CHỦ/SAO LƯU (Admin tối cao) */}
             <Route element={<RoleRoute allowedRoles={["ROLE-ADMIN"]} />}>
               <Route path="admin/menus" element={<MenuManagement />} />
               <Route path="admin/workflows" element={<WorkflowManagement />} />
+              <Route path="admin/server" element={<ServerManagement />} />
               <Route path="itam/software-inventory" element={<SoftwareInventory />} />
               <Route path="itam/software" element={<SoftwareInventory />} />
               <Route path="itam/network-scan" element={<NetworkScanner />} />

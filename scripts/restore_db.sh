@@ -60,13 +60,23 @@ fi
 
 echo ">>> Dang khoi phuc Database (${DB_MODE:-docker})..."
 
+CLEAN_DB_URL="$(echo "${DATABASE_URL:-}" | sed -E 's/([?&])schema=[^&]*(&?)/\1/g; s/[?&]$//')"
+
+stream_backup_sql() {
+    if [[ "$BACKUP_FILE" == *.gz ]]; then
+        gunzip -c "$BACKUP_FILE" | sed -E '/^SET transaction_timeout =/Id; /^\\(un)?restrict\b/Id'
+    else
+        sed -E '/^SET transaction_timeout =/Id; /^\\(un)?restrict\b/Id' "$BACKUP_FILE"
+    fi
+}
+
 if [ "${DB_MODE:-docker}" = "docker" ]; then
-    docker exec -i erp_db psql -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}" < "$BACKUP_FILE"
+    stream_backup_sql | docker exec -i erp_db psql -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}"
 else
     if command -v psql >/dev/null 2>&1; then
-        psql "${DATABASE_URL}" < "$BACKUP_FILE"
+        stream_backup_sql | psql "${CLEAN_DB_URL}"
     else
-        docker run --rm -i postgres:15-alpine psql "${DATABASE_URL}" < "$BACKUP_FILE"
+        stream_backup_sql | docker run --rm -i postgres:15-alpine psql "${CLEAN_DB_URL}"
     fi
 fi
 

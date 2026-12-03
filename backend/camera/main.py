@@ -10,7 +10,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from config import settings
-from database import connect_to_db, close_db_connection, get_db, get_vn_now, VN_TZ, to_aware_vn
+from database import (
+    connect_to_db,
+    close_db_connection,
+    reconnect_loop,
+    try_connect_once,
+    get_db,
+    get_last_db_error,
+    get_vn_now,
+    VN_TZ,
+    to_aware_vn,
+)
 from services.dahua_service import DahuaService
 from services.monitor_service import MonitorService
 from services.report_service import ReportService
@@ -86,10 +96,24 @@ class EventNoteUpdate(BaseModel):
 security = HTTPBearer(auto_error=False)
 
 
+async def _require_db():
+    db = get_db()
+    if db is None:
+        await try_connect_once()
+        db = get_db()
+    if db is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Dịch vụ Camera chưa kết nối được PostgreSQL: {get_last_db_error() or 'Đang thử kết nối lại...'}",
+        )
+    return db
+
+
 async def _resolve_erp_user(
     credentials: Optional[HTTPAuthorizationCredentials],
     token_query: Optional[str] = None,
 ) -> dict:
+    await _require_db()
     raw_token = (credentials.credentials if credentials and credentials.credentials else None) or token_query
     if not raw_token:
         raise HTTPException(
@@ -141,14 +165,20 @@ async def get_current_manager(
 # --- LIFESPAN ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await connect_to_db()
-    asyncio.create_task(MonitorService.run_single_scan())
+    connected = await connect_to_db(max_attempts=3, delay_seconds=2.0)
+    reconnect_task = None
+    if not connected:
+        reconnect_task = asyncio.create_task(reconnect_loop(5))
+    else:
+        asyncio.create_task(MonitorService.run_single_scan())
     monitor_task = asyncio.create_task(
         MonitorService.start_background_loop(settings.scan_interval_seconds)
     )
     yield
     MonitorService.stop_background_loop()
     monitor_task.cancel()
+    if reconnect_task:
+        reconnect_task.cancel()
     await close_db_connection()
 
 
@@ -185,7 +215,14 @@ def serialize_doc(doc):
 # --- HEALTH & PERMISSION CHECK ---
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "storage": "postgresql:camera", "time": get_vn_now().isoformat()}
+    db_ok = get_db() is not None
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "db_connected": db_ok,
+        "db_error": get_last_db_error(),
+        "storage": "postgresql:public.camera_*",
+        "time": get_vn_now().isoformat(),
+    }
 
 
 @app.get("/api/auth/me")

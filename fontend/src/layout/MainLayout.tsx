@@ -19,6 +19,7 @@ import {
   DesktopOutlined, 
   RadarChartOutlined,
   VideoCameraOutlined,
+  CloudServerOutlined,
   ExclamationCircleOutlined // [UPDATE] Import Icon cảnh báo
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
@@ -332,6 +333,7 @@ const MainLayout: React.FC = () => {
               ...(hasPermission('ROLE_VIEW') ? [{ key: '/admin/roles', icon: <SafetyCertificateOutlined />, label: t('nav.roles') }] : []),
               ...(user?.roleId === 'ROLE-ADMIN' ? [{ key: '/admin/menus', icon: <UnorderedListOutlined />, label: t('nav.menus') }] : []),
               ...((user?.roleId === 'ROLE-ADMIN' || hasPermission('WORKFLOW_VIEW')) ? [{ key: '/admin/workflows', icon: <NodeIndexOutlined />, label: t('nav.workflows') }] : []),
+              ...(user?.roleId === 'ROLE-ADMIN' ? [{ key: '/admin/server', icon: <CloudServerOutlined />, label: t('nav.serverAdmin') }] : []),
           ]
       });
     }

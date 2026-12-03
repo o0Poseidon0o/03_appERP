@@ -42,13 +42,15 @@ OUT_FILE="backups/erp_backup_${TIMESTAMP}.sql"
 
 echo ">>> Dang sao luu Database (${DB_MODE:-docker}) ra file: ${OUT_FILE}..."
 
+CLEAN_DB_URL="$(echo "${DATABASE_URL:-}" | sed -E 's/([?&])schema=[^&]*(&?)/\1/g; s/[?&]$//')"
+
 if [ "${DB_MODE:-docker}" = "docker" ]; then
-    docker exec erp_db pg_dump -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}" --clean --if-exists > "$OUT_FILE"
+    docker exec erp_db pg_dump -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
 else
     if command -v pg_dump >/dev/null 2>&1; then
-        pg_dump "${DATABASE_URL}" --clean --if-exists > "$OUT_FILE"
+        pg_dump "${CLEAN_DB_URL}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
     else
-        docker run --rm postgres:15-alpine pg_dump "${DATABASE_URL}" --clean --if-exists > "$OUT_FILE"
+        docker run --rm postgres:15-alpine pg_dump "${CLEAN_DB_URL}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
     fi
 fi
 

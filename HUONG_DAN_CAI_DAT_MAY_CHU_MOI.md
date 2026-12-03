@@ -159,7 +159,22 @@ sudo bash scripts/deploy.sh
 
 ---
 
-## PHẦN 6: SỔ TAY CÁC LỆNH VẬN HÀNH, SAO LƯU & DỌN Ổ ĐĨA
+## PHẦN 6: QUẢN TRỊ Ổ CỨNG & SAO LƯU / KHÔI PHỤC QUA GIAO DIỆN WEB (SUPERADMIN)
+
+Tài khoản **SuperAdmin (`ROLE-ADMIN`)** có thể vào menu **Hệ thống → Máy chủ & Sao lưu DB** (`/admin/server`) để theo dõi và thao tác trực tiếp bằng trình duyệt mà không cần SSH:
+
+- **Giám sát tài nguyên Ubuntu trực tiếp**: xem ổ cứng còn trống bao nhiêu GB (`%` đã dùng, cảnh báo vàng >=75% / đỏ >=90%), RAM, CPU, dung lượng PostgreSQL (Top 15 bảng lớn nhất), dung lượng `uploads/` và trạng thái dịch vụ **Camera (:8000)** kèm nhật ký chẩn đoán.
+- **Xuất sao lưu 1-Click về máy cá nhân**:
+  - `Database nén (.sql.gz)` — nhẹ hơn 5–10 lần, chứa toàn bộ ERP, ITAM & Camera.
+  - `Gói Di chuyển Đầy đủ (.tar.gz)` — gom cả **Database SQL + toàn bộ ảnh/file `uploads/`** thành 1 tệp duy nhất.
+  - `Database thuần (.sql)` — tương thích `pgAdmin`, `psql` và `scripts/restore_db.sh`.
+- **Khôi phục / Di chuyển sang máy Ubuntu mới hoặc nâng cấp ổ cứng**:
+  - Cài máy Ubuntu mới bằng `sudo bash setup.sh` → đăng nhập SuperAdmin → vào **Máy chủ & Sao lưu DB** → kéo thả file `.tar.gz` hoặc `.sql.gz` → gõ `RESTORE` + nhập mật khẩu SuperAdmin.
+  - Hệ thống luôn **tự động chụp 1 bản bảo vệ (`pre_restore_auto_*.sql.gz`)** trước khi nạp dữ liệu mới.
+
+---
+
+## PHẦN 7: SỔ TAY CÁC LỆNH VẬN HÀNH, SAO LƯU & DỌN Ổ ĐĨA
 
 Tất cả lệnh chạy bên trong thư mục dự án (`cd ~/03_appERP`):
 
@@ -180,7 +195,7 @@ Tất cả lệnh chạy bên trong thư mục dự án (`cd ~/03_appERP`):
 
 ---
 
-## PHẦN 7: XỬ LÝ NHANH CÁC TÌNH HUỐNG HAY GẶP
+## PHẦN 8: XỬ LÝ NHANH CÁC TÌNH HUỐNG HAY GẶP
 
 1. **Máy tính khác trong mạng LAN không mở được `http://<IP>:<Cổng Web>`**:
    - `setup.sh` đã **tự động mở cổng Web bạn chọn và cổng 3000** trên tường lửa Ubuntu (UFW/firewalld/iptables). Nếu vẫn chưa vào được, kiểm tra lại bằng `sudo ufw status` và `docker ps`.

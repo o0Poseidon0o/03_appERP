@@ -69,6 +69,7 @@ export const ja: TranslationDict = {
   'nav.roles': '権限・ロール管理',
   'nav.menus': 'メニュー設定',
   'nav.workflows': '承認フロー設定',
+  'nav.serverAdmin': 'サーバー・DBバックアップ',
 
   // Auth
   'auth.smartManagement': 'スマート統合管理',

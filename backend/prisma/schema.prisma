@@ -545,3 +545,39 @@ model SoftwareKeyAssignment {
 
   @@unique([keyId, assetId])
 }
+
+// ==========================================
+// 9. GIÁM SÁT CAMERA & ĐẦU THU NVR (DAHUA)
+// ==========================================
+
+model CameraDeviceDoc {
+  id        String   @id
+  doc       Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("camera_devices")
+}
+
+model CameraChannelDoc {
+  id        String   @id
+  doc       Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("camera_channels")
+}
+
+model CameraEventDoc {
+  id        String   @id
+  doc       Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("camera_events")
+}
+
+model CameraSettingDoc {
+  id        String   @id
+  doc       Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("camera_settings")
+}
