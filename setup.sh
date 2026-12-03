@@ -544,7 +544,7 @@ else
     echo -e "  - Email gui thong bao  : Chua bat (chay 'sudo bash setup.sh --email' de bat sau)"
 fi
 if [ "$NEED_WIZARD" = "y" ]; then
-    echo -e "  - Tai khoan Admin      : ${BOLD}${ADMIN_EMAIL:-admin@erp.local}${NC}"
+    echo -e "  - Tai khoan Admin      : ${BOLD}${ADMIN_EMAIL:-admin@erp.local}${NC} (hoac Ma NV: ${BOLD}ADMIN-01${NC})"
     echo -e "  - Mat khau mac dinh    : ${BOLD}${ADMIN_PASSWORD:-Admin@123}${NC}"
 fi
 echo ""

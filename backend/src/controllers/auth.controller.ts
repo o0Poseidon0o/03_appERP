@@ -5,18 +5,25 @@ import { signToken, comparePassword } from '../utils/authHelper';
 import { sendTempPasswordEmail } from '../services/emailService';
 import bcrypt from 'bcryptjs';
 
-// 1. LOGIN BẰNG ID (NV001)
+// 1. LOGIN BẰNG MÃ NHÂN VIÊN (ADMIN-01, NV001...) HOẶC EMAIL (admin@erp.local)
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id, password } = req.body;
+    const rawIdentifier = String(req.body.id || req.body.email || '').trim();
+    const { password } = req.body;
 
-    if (!id || !password) {
-      return next(new AppError('Vui lòng nhập Mã nhân viên và Mật khẩu!', 400));
+    if (!rawIdentifier || !password) {
+      return next(new AppError('Vui lòng nhập Mã nhân viên / Email và Mật khẩu!', 400));
     }
 
     // Lấy thông tin User kèm Role (quyền nhóm) và UserPermissions (quyền đặc biệt)
-    const user = await prisma.user.findUnique({
-      where: { id },
+    // Hỗ trợ đăng nhập linh hoạt bằng cả Mã nhân viên (id) lẫn Email (không phân biệt hoa/thường)
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: { equals: rawIdentifier, mode: 'insensitive' } },
+          { email: { equals: rawIdentifier, mode: 'insensitive' } },
+        ],
+      },
       include: { 
         role: {
           include: {
@@ -34,7 +41,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     });
 
     if (!user || !(await comparePassword(password, user.password))) {
-      return next(new AppError('Mã nhân viên hoặc mật khẩu sai!', 401));
+      return next(new AppError('Mã nhân viên / Email hoặc mật khẩu sai!', 401));
     }
 
     if (!user.isActive) {
@@ -72,11 +79,21 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 
 export const forgotPassword = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.body;
+    const rawIdentifier = String(req.body.id || req.body.email || '').trim();
+    if (!rawIdentifier) {
+      return next(new AppError('Vui lòng nhập Mã nhân viên hoặc Email!', 400));
+    }
 
-    const user = await prisma.user.findUnique({ where: { id } });
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: { equals: rawIdentifier, mode: 'insensitive' } },
+          { email: { equals: rawIdentifier, mode: 'insensitive' } },
+        ],
+      },
+    });
     if (!user) {
-      return next(new AppError('Mã nhân viên không tồn tại trong hệ thống!', 404));
+      return next(new AppError('Mã nhân viên hoặc Email không tồn tại trong hệ thống!', 404));
     }
 
     if (!user.email) {
@@ -87,7 +104,7 @@ export const forgotPassword = async (req: Request, res: Response, next: NextFunc
     const hashedTempPass = await bcrypt.hash(tempPass, 10);
 
     await prisma.user.update({
-      where: { id },
+      where: { id: user.id },
       data: {
         password: hashedTempPass,
         mustChangePassword: true 
