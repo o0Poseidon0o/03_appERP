@@ -18,7 +18,8 @@ Hệ thống hỗ trợ đa ngôn ngữ (**Tiếng Việt / English / 日本語*
 └── scripts/                         # Script vận hành & bảo trì máy chủ Ubuntu
     ├── deploy.sh                    # Cập nhật code & build lại Docker + tự dọn rác image
     ├── backup_db.sh                 # Sao lưu Database ra thư mục backups/
-    └── restore_db.sh                # Khôi phục Database từ file .sql
+    ├── restore_db.sh                # Khôi phục Database từ file .sql / .sql.gz
+    └── cleanup_disk.sh              # Dọn rác Docker & Ubuntu an toàn + lịch tự chạy Chủ nhật 03:00
 ```
 
 ## Cài đặt nhanh trên máy chủ Ubuntu mới (1-Click)
@@ -40,3 +41,4 @@ Xem hướng dẫn đầy đủ tại [`HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md`](HUONG
 | Cấu hình lại toàn bộ `.env` | `sudo bash setup.sh --reconfig` |
 | Sao lưu Database | `sudo bash scripts/backup_db.sh` |
 | Khôi phục Database | `sudo bash scripts/restore_db.sh backups/<ten_file>.sql` |
+| Dọn rác Docker & cài lịch Chủ nhật 03:00 | `sudo bash scripts/cleanup_disk.sh` |

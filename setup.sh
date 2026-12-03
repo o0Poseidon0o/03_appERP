@@ -503,6 +503,11 @@ $COMPOSE_CMD up -d --build
 docker image prune -f >/dev/null 2>&1 || true
 docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
 
+# Tu dong cai lich don rac Docker + Ubuntu moi Chu nhat luc 03:00 sang (khong cham vao DB/uploads/backups)
+if [ -f "scripts/cleanup_disk.sh" ]; then
+    bash scripts/cleanup_disk.sh --install-cron || true
+fi
+
 # -----------------------------------------------------------------------------
 # BUOC 6: KIEM TRA SUC KHOE DICH VU & HIEN THI KET QUA
 # -----------------------------------------------------------------------------
@@ -558,5 +563,6 @@ echo "  - Cap nhat code : git pull && sudo bash scripts/deploy.sh"
 echo "  - Cau hinh Mail : sudo bash setup.sh --email"
 echo "  - Sao luu DB    : sudo bash scripts/backup_db.sh"
 echo "  - Khoi phuc DB  : sudo bash scripts/restore_db.sh backups/<ten_file>.sql"
+echo "  - Don rac o dia : sudo bash scripts/cleanup_disk.sh (tu dong chay Chu nhat 03:00)"
 echo "  - Huong dan     : HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md"
 echo ""

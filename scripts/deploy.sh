@@ -68,6 +68,9 @@ fi
 echo "=== [4/5] Tu dong don image cu (<none>) & build cache du thua (KHONG cham vao Database) ==="
 docker image prune -f >/dev/null 2>&1 || true
 docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
+if [ -f "scripts/cleanup_disk.sh" ]; then
+    bash scripts/cleanup_disk.sh --install-cron >/dev/null 2>&1 || true
+fi
 
 echo "=== [5/5] Kiem tra trang thai cac Container & dung luong Docker ==="
 docker ps

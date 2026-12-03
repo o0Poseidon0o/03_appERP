@@ -189,7 +189,7 @@ Tất cả lệnh chạy bên trong thư mục dự án (`cd ~/03_appERP`):
 | **Xem nhật ký hoạt động / lỗi của Backend** | `docker logs -f --tail 100 erp_backend` *(bấm `Ctrl + C` để thoát)* |
 | **Khởi động lại nhanh toàn bộ hệ thống** | `docker restart erp_db erp_backend erp_frontend` |
 | **Kiểm tra dung lượng ổ đĩa & dung lượng Docker đang chiếm** | `df -h / && docker system df` |
-| **Dọn dẹp image cũ & cache build thừa AN TOÀN (không chạm DB)** | `docker container prune -f && docker image prune -a -f && docker builder prune -a -f` |
+| **Dọn rác Docker & Ubuntu AN TOÀN + cài lịch tự chạy Chủ nhật 03:00** | `sudo bash scripts/cleanup_disk.sh` *(xem log: `tail -n 50 /var/log/erp_disk_cleanup.log`)* |
 
 > **⚠️ CẢNH BÁO QUAN TRỌNG**: **TUYỆT ĐỐI KHÔNG** chạy `docker system prune --volumes` hay `docker volume prune` vì Volume `postgres_data` là nơi lưu toàn bộ dữ liệu PostgreSQL!
 
