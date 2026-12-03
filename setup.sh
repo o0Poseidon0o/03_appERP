@@ -104,19 +104,61 @@ echo -e "${BOLD}   CAI DAT TU DONG HE THONG ERP & QUAN LY TAI SAN IT (1-CLICK)  
 echo -e "${CYAN}=================================================================${NC}"
 echo ""
 
+# Tu dong cho Ubuntu ket thuc cap nhat nen (unattended-upgrades / dpkg lock) tren may chu moi cai
+wait_for_apt_lock() {
+    local waited=0
+    local locked=1
+    while [ "$locked" -eq 1 ]; do
+        locked=0
+        if command -v fuser >/dev/null 2>&1; then
+            if fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
+               || fuser /var/lib/dpkg/lock >/dev/null 2>&1 \
+               || fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
+                locked=1
+            fi
+        fi
+        if [ "$locked" -eq 0 ] && command -v pgrep >/dev/null 2>&1; then
+            if pgrep -x "unattended-upgr" >/dev/null 2>&1 \
+               || pgrep -x "apt-get" >/dev/null 2>&1 \
+               || pgrep -x "dpkg" >/dev/null 2>&1; then
+                locked=1
+            fi
+        fi
+        if [ "$locked" -eq 1 ]; then
+            if [ "$waited" -eq 0 ]; then
+                echo -e "  ${YELLOW}-> Ubuntu dang chay cap nhat nen (unattended-upgrades), dang tu dong cho xong roi cai tiep...${NC}"
+            fi
+            printf "."
+            sleep 3
+            waited=$((waited + 3))
+            if [ "$waited" -ge 300 ]; then
+                echo ""
+                break
+            fi
+        fi
+    done
+    if [ "$waited" -gt 0 ]; then
+        echo ""
+    fi
+    return 0
+}
+
 # -----------------------------------------------------------------------------
 # BUOC 1: KIEM TRA & TU CAI DAT DOCKER + DOCKER COMPOSE (CHO MAY CHU TRANG)
 # -----------------------------------------------------------------------------
 echo -e "${YELLOW}[1/6] Kiem tra Docker & Docker Compose...${NC}"
 if ! command -v docker >/dev/null 2>&1; then
     echo "  -> May chu chua co Docker. Dang tu dong cai dat Docker (vui long doi 1-2 phut)..."
-    apt-get update -qq
-    apt-get install -y -qq ca-certificates curl gnupg lsb-release openssl
+    wait_for_apt_lock
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y -qq ca-certificates curl gnupg lsb-release openssl
+    wait_for_apt_lock
     if curl -fsSL https://get.docker.com | sh; then
         echo -e "  ${GREEN}-> Da cai dat Docker thanh cong!${NC}"
     else
         echo "  -> Chuyen sang cai docker.io tu kho Ubuntu..."
-        apt-get install -y -qq docker.io docker-compose
+        wait_for_apt_lock
+        DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y -qq docker.io docker-compose
     fi
     systemctl enable docker >/dev/null 2>&1 || true
     systemctl start docker >/dev/null 2>&1 || true
@@ -134,8 +176,10 @@ elif command -v docker-compose >/dev/null 2>&1; then
     fi
 else
     echo "  -> Dang cai dat Docker Compose Plugin..."
-    apt-get update -qq
-    apt-get install -y -qq docker-compose-plugin || apt-get install -y -qq docker-compose
+    wait_for_apt_lock
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y -qq docker-compose-plugin || \
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y -qq docker-compose
     if docker compose version >/dev/null 2>&1; then
         COMPOSE_CMD="docker compose"
     else
