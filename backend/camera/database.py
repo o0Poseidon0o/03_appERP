@@ -397,8 +397,10 @@ class DatabaseState:
 db_state = DatabaseState()
 
 
-def _init_pool_sync(dsn: str) -> ThreadedConnectionPool:
-    pool = ThreadedConnectionPool(minconn=1, maxconn=8, dsn=dsn, connect_timeout=10)
+def _init_pool_sync(connect_kwargs: Dict[str, Any]) -> ThreadedConnectionPool:
+    params = dict(connect_kwargs)
+    params.setdefault("connect_timeout", 10)
+    pool = ThreadedConnectionPool(minconn=1, maxconn=8, **params)
     with acquire_conn(pool) as conn:
         with conn.cursor() as cur:
             for tbl in ("camera_devices", "camera_channels", "camera_events", "camera_settings"):
@@ -418,13 +420,16 @@ async def try_connect_once() -> bool:
     """Thử kết nối PostgreSQL 1 lần; không ném lỗi chết tiến trình FastAPI."""
     if db_state.db is not None and db_state.pool is not None:
         return True
-    dsn = settings.pg_dsn
+    connect_kwargs = settings.pg_connect_kwargs
     try:
-        pool = await asyncio.to_thread(_init_pool_sync, dsn)
+        pool = await asyncio.to_thread(_init_pool_sync, connect_kwargs)
         db_state.pool = pool
         db_state.db = PgDatabase(pool)
         db_state.last_error = None
-        logger.info("✅ Camera module connected to ERP PostgreSQL (tables: public.camera_*)!")
+        logger.info(
+            f"✅ Camera module connected to ERP PostgreSQL "
+            f"({connect_kwargs.get('host', 'db')}:{connect_kwargs.get('port', 5432)}/{connect_kwargs.get('dbname', '')})!"
+        )
         return True
     except Exception as e:
         db_state.last_error = str(e)

@@ -35,7 +35,20 @@ const getBackupsDir = (): string => {
   return localBackups;
 };
 
-const sanitizePgUrl = (rawUrl?: string): string => {
+const safeDecodeUriComponent = (val: string): string => {
+  if (!val.includes('%')) return val;
+  try {
+    return decodeURIComponent(val);
+  } catch {
+    return val;
+  }
+};
+
+/**
+ * Tách DATABASE_URL (kiểu Prisma) sang biến môi trường chuẩn libpq (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD).
+ * Giúp pg_dump và psql kết nối 100% chính xác kể cả khi mật khẩu có ký tự đặc biệt chưa mã hóa như '@', '#', ':', '?'.
+ */
+const buildPgToolEnv = (rawUrl?: string): NodeJS.ProcessEnv => {
   const input = (rawUrl || process.env.DATABASE_URL || '').trim();
   if (!input) {
     throw new AppError('Chưa cấu hình biến môi trường DATABASE_URL!', 500);
@@ -44,14 +57,45 @@ const sanitizePgUrl = (rawUrl?: string): string => {
     (input.startsWith('"') && input.endsWith('"')) || (input.startsWith("'") && input.endsWith("'"))
       ? input.slice(1, -1).trim()
       : input;
-  const qIdx = unquoted.indexOf('?');
-  if (qIdx === -1) return unquoted;
-  const base = unquoted.slice(0, qIdx);
-  const query = unquoted.slice(qIdx + 1);
-  const kept = query
-    .split('&')
-    .filter((p) => p && !/^schema=/i.test(p));
-  return kept.length > 0 ? `${base}?${kept.join('&')}` : base;
+
+  const body = unquoted.replace(/^postgres(?:ql)?:\/\//i, '');
+  const match = body.match(/^(?:(.+)@)?([^/@:?#]+)(?::(\d+))?\/([^?#]+)(?:\?(.*))?$/);
+  if (!match) {
+    throw new AppError('Định dạng DATABASE_URL không hợp lệ!', 500);
+  }
+
+  const [, userinfo, host, portStr, dbname, query] = match;
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PGHOST: host,
+    PGPORT: portStr || '5432',
+    PGDATABASE: safeDecodeUriComponent(dbname),
+    PGCONNECT_TIMEOUT: '15',
+  };
+
+  if (userinfo) {
+    const colonIdx = userinfo.indexOf(':');
+    if (colonIdx !== -1) {
+      env.PGUSER = safeDecodeUriComponent(userinfo.slice(0, colonIdx));
+      env.PGPASSWORD = safeDecodeUriComponent(userinfo.slice(colonIdx + 1));
+    } else {
+      env.PGUSER = safeDecodeUriComponent(userinfo);
+    }
+  }
+
+  if (query) {
+    for (const part of query.split('&')) {
+      const eq = part.indexOf('=');
+      if (eq === -1) continue;
+      const k = part.slice(0, eq).trim().toLowerCase();
+      const v = safeDecodeUriComponent(part.slice(eq + 1).trim());
+      if (k === 'sslmode' && v) {
+        env.PGSSLMODE = v;
+      }
+    }
+  }
+
+  return env;
 };
 
 const formatTimestamp = (): string => {
@@ -262,10 +306,8 @@ const getCameraServiceHealth = async () => {
 };
 
 const dumpSqlToFile = async (destSqlPath: string, compressGzip: boolean): Promise<void> => {
-  const pgUrl = sanitizePgUrl();
+  const pgEnv = buildPgToolEnv();
   const args = [
-    '--dbname',
-    pgUrl,
     '--no-owner',
     '--no-privileges',
     '--clean',
@@ -276,7 +318,7 @@ const dumpSqlToFile = async (destSqlPath: string, compressGzip: boolean): Promis
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn('pg_dump', args, {
-      env: { ...process.env, PGCONNECT_TIMEOUT: '15' },
+      env: pgEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -393,17 +435,12 @@ const createServerBackupFile = async (
 };
 
 const restoreSqlFileIntoPg = async (sqlFilePath: string, isGzip: boolean): Promise<{ stderrSummary: string }> => {
-  const pgUrl = sanitizePgUrl();
-  const args = [
-    '--dbname',
-    pgUrl,
-    '-v',
-    'VERBOSITY=terse',
-  ];
+  const pgEnv = buildPgToolEnv();
+  const args = ['-v', 'VERBOSITY=terse'];
 
   return await new Promise((resolve, reject) => {
     const child = spawn('psql', args, {
-      env: { ...process.env, PGCONNECT_TIMEOUT: '15' },
+      env: pgEnv,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 

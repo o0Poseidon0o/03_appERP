@@ -42,15 +42,40 @@ OUT_FILE="backups/erp_backup_${TIMESTAMP}.sql"
 
 echo ">>> Dang sao luu Database (${DB_MODE:-docker}) ra file: ${OUT_FILE}..."
 
-CLEAN_DB_URL="$(echo "${DATABASE_URL:-}" | sed -E 's/([?&])schema=[^&]*(&?)/\1/g; s/[?&]$//')"
+parse_pg_env_from_url() {
+    local raw="$1"
+    local body="${raw#*://}"
+    local no_query="${body%%\?*}"
+    local auth_host="${no_query%%/*}"
+    export PGDATABASE="${no_query#*/}"
+    local host_port="${auth_host##*@}"
+    local user_pass=""
+    if [ "$host_port" != "$auth_host" ]; then
+        user_pass="${auth_host%@*}"
+    fi
+    if [[ "$host_port" == *:* ]]; then
+        export PGHOST="${host_port%:*}"
+        export PGPORT="${host_port##*:}"
+    else
+        export PGHOST="$host_port"
+        export PGPORT="5432"
+    fi
+    if [ -n "$user_pass" ]; then
+        export PGUSER="${user_pass%%:*}"
+        if [[ "$user_pass" == *:* ]]; then
+            export PGPASSWORD="${user_pass#*:}"
+        fi
+    fi
+}
 
 if [ "${DB_MODE:-docker}" = "docker" ]; then
     docker exec erp_db pg_dump -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
 else
+    parse_pg_env_from_url "${DATABASE_URL:-}"
     if command -v pg_dump >/dev/null 2>&1; then
-        pg_dump "${CLEAN_DB_URL}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
+        pg_dump --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
     else
-        docker run --rm postgres:15-alpine pg_dump "${CLEAN_DB_URL}" --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
+        docker run --rm -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD postgres:15-alpine pg_dump --no-owner --no-privileges --clean --if-exists > "$OUT_FILE"
     fi
 fi
 

@@ -60,7 +60,31 @@ fi
 
 echo ">>> Dang khoi phuc Database (${DB_MODE:-docker})..."
 
-CLEAN_DB_URL="$(echo "${DATABASE_URL:-}" | sed -E 's/([?&])schema=[^&]*(&?)/\1/g; s/[?&]$//')"
+parse_pg_env_from_url() {
+    local raw="$1"
+    local body="${raw#*://}"
+    local no_query="${body%%\?*}"
+    local auth_host="${no_query%%/*}"
+    export PGDATABASE="${no_query#*/}"
+    local host_port="${auth_host##*@}"
+    local user_pass=""
+    if [ "$host_port" != "$auth_host" ]; then
+        user_pass="${auth_host%@*}"
+    fi
+    if [[ "$host_port" == *:* ]]; then
+        export PGHOST="${host_port%:*}"
+        export PGPORT="${host_port##*:}"
+    else
+        export PGHOST="$host_port"
+        export PGPORT="5432"
+    fi
+    if [ -n "$user_pass" ]; then
+        export PGUSER="${user_pass%%:*}"
+        if [[ "$user_pass" == *:* ]]; then
+            export PGPASSWORD="${user_pass#*:}"
+        fi
+    fi
+}
 
 stream_backup_sql() {
     if [[ "$BACKUP_FILE" == *.gz ]]; then
@@ -73,10 +97,11 @@ stream_backup_sql() {
 if [ "${DB_MODE:-docker}" = "docker" ]; then
     stream_backup_sql | docker exec -i erp_db psql -U "${POSTGRES_USER:-erp_admin}" -d "${POSTGRES_DB:-erp_itam}"
 else
+    parse_pg_env_from_url "${DATABASE_URL:-}"
     if command -v psql >/dev/null 2>&1; then
-        stream_backup_sql | psql "${CLEAN_DB_URL}"
+        stream_backup_sql | psql
     else
-        stream_backup_sql | docker run --rm -i postgres:15-alpine psql "${CLEAN_DB_URL}"
+        stream_backup_sql | docker run --rm -i -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD postgres:15-alpine psql
     fi
 fi
 
