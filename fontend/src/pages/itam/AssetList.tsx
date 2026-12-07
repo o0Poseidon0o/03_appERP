@@ -1644,17 +1644,17 @@ const AssetList = () => {
         <div className="space-y-4 text-xs sm:text-sm">
           <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 space-y-1">
             <div>
-              💡 <b>{tr('Giải pháp 1-Click cho cả mạng LAN & VPS bên ngoài:', 'One-Click Setup for LAN & External VPS:', 'LAN・外部VPS両対応 1-Click導入：')}</b>{' '}
+              💡 <b>{tr('Giải pháp cài đặt 1-Click cho Windows & Ubuntu:', 'One-Click Setup for Windows & Ubuntu:', 'Windows・Ubuntu 1-Click自動導入：')}</b>{' '}
               {tr(
-                'Chạy bộ cài 1 lần với quyền Admin/root. Bộ cài đã nhúng sẵn địa chỉ máy chủ hiện tại và cho phép bạn bấm Enter để dùng ngay HOẶC gõ trực tiếp IP / Tên miền VPS mới ngay trong lúc cài (lưu vào agent.conf, không mất khi cập nhật).',
-                'Run once with Admin/root privileges. It comes pre-filled with this server address—just press Enter to accept OR enter any other IP / VPS HTTPS domain right during installation.',
-                '管理者/root権限で1回実行するだけ。既定のサーバーURLでそのままEnter、または実行時に別のIPやVPSのHTTPSドメインを直接入力できます。'
+                'Chạy bộ cài 1 lần với quyền Admin/root. Bộ cài tự nhận sẵn địa chỉ máy chủ hiện tại — bạn chỉ cần bấm Enter để cài ngay, hoặc gõ IP mới nếu máy chủ đổi IP (lưu bền vững trong agent.conf).',
+                'Run once with Admin/root privileges. It auto-fills this server address—just press Enter to install immediately, or type a new IP if the server changes (saved in agent.conf).',
+                '管理者/root権限で1回実行するだけ。既定のサーバーアドレスでそのままEnter、またはIP変更時は新しいIPを入力できます（agent.confに保存）。'
               )}
             </div>
             <div className="text-xs opacity-90">
-              🌐 {tr('Địa chỉ nhúng mặc định:', 'Default embedded address:', '既定の接続先：')}{' '}
+              🌐 {tr('Địa chỉ máy chủ nhúng sẵn:', 'Embedded server address:', '自動設定される接続先：')}{' '}
               <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/70">
-                {branding.publicUrl && !/localhost|127\.0\.0\.1/i.test(branding.publicUrl) ? branding.publicUrl : window.location.origin}
+                {window.location.origin}
               </code>
             </div>
           </div>
@@ -1663,7 +1663,7 @@ const AssetList = () => {
           <div className="p-3.5 rounded-xl border bg-slate-50 dark:bg-slate-800/60 dark:border-slate-700 space-y-2.5">
             <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
               <span>🪟 {tr('Cách 1: Cho máy Windows 7, Windows 10, Windows 11', 'Option 1: Windows 7 / 10 / 11 Endpoints', '方法1：Windows 7 / 10 / 11 端末向け')}</span>
-              <Tag color="blue">{tr('Cho phép nhập IP / VPS khi cài', 'Interactive IP / VPS setup', '導入時にIP/VPS設定可能')}</Tag>
+              <Tag color="blue">{tr('Bấm Enter hoặc nhập IP mới', 'Press Enter or enter new IP', 'Enterまたは新IP入力')}</Tag>
             </div>
 
             <div className="flex flex-wrap gap-2">

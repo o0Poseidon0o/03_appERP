@@ -6,8 +6,9 @@ Hệ thống hỗ trợ đa ngôn ngữ (**Tiếng Việt / English / 日本語*
 
 ```text
 03_appERP/
-├── setup.sh                         # Cài đặt 1-Click tự động cho Ubuntu (chế độ LAN & VPS)
-├── HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md # Cẩm nang cài đặt, VPS/HTTPS, Camera & vận hành A-Z
+├── setup.sh                                # Cài đặt 1-Click tự động cho Ubuntu (chế độ LAN & VPS)
+├── HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md        # Cẩm nang cài đặt, VPS/HTTPS, Camera & vận hành A-Z (Markdown)
+├── HUONG_DAN_TRIEN_KHAI_ERP_PROXMOX_NAS.docx # Bản Word có hình ảnh minh họa + 3 giải pháp Proxmox & NAS cho người mới
 ├── docker-compose.yml               # Đúng 3 container: PostgreSQL 15 + Backend (gộp Camera) + Frontend
 ├── .env.example                     # File mẫu biến môi trường
 ├── backend/                         # API Node.js/Prisma + Python Camera Dahua (backend/camera/)

@@ -2,6 +2,7 @@ import prisma from '../config/prisma';
 
 export interface RuntimeSystemConfig {
   deploymentMode: 'lan' | 'vps';
+  hasCustomPublicUrl: boolean;
   publicUrl: string;
   protocol: 'http' | 'https';
   serverHost: string;
@@ -73,17 +74,18 @@ const getEnvDefaults = (): RuntimeSystemConfig => {
   const frontendUrlEnv = (process.env.FRONTEND_URL || '').trim();
 
   const initialAddr =
-    frontendUrlEnv && !/localhost|127\.0\.0\.1/i.test(frontendUrlEnv)
-      ? frontendUrlEnv
-      : serverIpEnv && serverIpEnv !== 'auto'
-        ? `http://${serverIpEnv}:${webPortEnv}`
-        : frontendUrlEnv || `http://localhost:${webPortEnv}`;
+    serverIpEnv && serverIpEnv !== 'auto'
+      ? `http://${serverIpEnv}:${webPortEnv}`
+      : frontendUrlEnv && !/localhost|127\.0\.0\.1/i.test(frontendUrlEnv)
+        ? frontendUrlEnv
+        : `http://localhost:${webPortEnv}`;
 
   const parsed = parseServerAddress(initialAddr, webPortEnv);
   const isVpsDefault = parsed.protocol === 'https' || process.env.DEPLOYMENT_MODE === 'vps';
 
   return {
     deploymentMode: isVpsDefault ? 'vps' : 'lan',
+    hasCustomPublicUrl: false,
     publicUrl: parsed.publicUrl,
     protocol: parsed.protocol,
     serverHost: serverIpEnv && serverIpEnv !== 'auto' ? serverIpEnv : parsed.host,
@@ -135,7 +137,8 @@ export const getSystemConfig = async (forceRefresh = false): Promise<RuntimeSyst
           ? 'lan'
           : base.deploymentMode;
 
-    const rawPublicUrl = map.get('publicUrl') || '';
+    const rawPublicUrl = (map.get('publicUrl') || '').trim();
+    const hasCustomPublicUrl = Boolean(rawPublicUrl);
     const parsed = rawPublicUrl
       ? parseServerAddress(rawPublicUrl, val('webPort', base.webPort))
       : {
@@ -149,6 +152,7 @@ export const getSystemConfig = async (forceRefresh = false): Promise<RuntimeSyst
 
     cachedConfig = {
       deploymentMode,
+      hasCustomPublicUrl,
       publicUrl: parsed.publicUrl,
       protocol: parsed.protocol,
       serverHost: parsed.host,

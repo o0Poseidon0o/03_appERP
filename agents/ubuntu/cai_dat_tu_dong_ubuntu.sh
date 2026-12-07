@@ -53,7 +53,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 echo "====================================================================="
-echo "  CAI DAT TU DONG TOWA ITAM AGENT CHO UBUNTU / LINUX (LAN & VPS)     "
+echo "  CAI DAT TU DONG TOWA ITAM AGENT CHO UBUNTU / DEBIAN LINUX          "
 echo "====================================================================="
 
 # Doc lai cau hinh cu neu may da tung cai dat
@@ -76,12 +76,10 @@ INPUT_SECRET="$CLI_SECRET"
 # Cho phep nhap IP / Ten mien VPS ngay trong luc cai (ho tro ca khi chay qua curl | sudo bash nho /dev/tty)
 if [ "$SILENT_MODE" = "0" ] && [ -z "$INPUT_SERVER" ] && [ -r /dev/tty ]; then
     echo ""
-    echo "[CAU HINH DIA CHI MAY CHU ERP / VPS]"
+    echo "[CAU HINH DIA CHI MAY CHU ERP]"
     echo "  Mac dinh hien tai : ${CUR_SERVER_URL}"
-    echo "  - Bam [Enter] de giu nguyen mac dinh"
-    echo "  - Hoac nhap IP / IP:Cong / Ten mien VPS moi:"
-    echo "    VD LAN : 192.168.1.50  hoac  192.168.1.50:100"
-    echo "    VD VPS : https://erp.congty.com  hoac  http://103.x.x.x:90"
+    echo "  - Bam [Enter] de dung ngay mac dinh"
+    echo "  - Hoac nhap dia chi IP moi (VD: 192.168.1.50 hoac 192.168.1.50:100)"
     echo ""
     read -r -p "  -> Dia chi may chu [Enter = ${CUR_SERVER_URL}]: " INPUT_SERVER </dev/tty || true
     read -r -p "  -> Ma bao mat Agent [Enter = giu nguyen mac dinh]: " INPUT_SECRET </dev/tty || true

@@ -265,9 +265,11 @@ const ServerManagement: React.FC = () => {
     try {
       const vals = await configForm.validateFields();
       setSavingConfig(true);
+      const isHttpsUrl = String(vals.publicUrl || '').trim().toLowerCase().startsWith('https://');
       const res = await axiosClient.put('/system-admin/config', {
         ...vals,
-        apiPort: vals.deploymentMode === 'vps' ? '' : String(vals.apiPort || '').trim(),
+        deploymentMode: isHttpsUrl ? 'vps' : 'lan',
+        apiPort: isHttpsUrl ? '' : String(vals.apiPort || '').trim(),
       });
       const updated = res.data?.data;
       if (updated) {
@@ -1053,7 +1055,7 @@ const ServerManagement: React.FC = () => {
               key: 'settings',
               label: (
                 <span>
-                  <SettingOutlined /> {tr('Cấu hình IP / VPS & Email', 'Server IP / VPS & Email', 'IP・VPS・メール設定')}
+                  <SettingOutlined /> {tr('Cấu hình Máy chủ & Email', 'Server Address & Email', 'サーバー・メール設定')}
                 </span>
               ),
               children: (
@@ -1068,9 +1070,9 @@ const ServerManagement: React.FC = () => {
                       'Web画面から直接設定可能 — Ubuntu SSHや .env の手動編集は不要です！'
                     )}
                     description={tr(
-                      'Mọi thay đổi về IP/Tên miền VPS, Mã bảo mật Agent, Tên công ty và Email SMTP sẽ có hiệu lực ngay lập tức cho Bộ cài Agent 1-Click, Tem QR và hệ thống gửi Email.',
-                      'Changes to Server IP/VPS Domain, Agent Secret Key, Company Branding, and SMTP take effect immediately for 1-Click Agent installers, QR labels, and Emails.',
-                      'サーバーIP/VPSドメイン、Agentキー、会社名、SMTP設定は1-ClickインストーラーやQRラベル・メール送信へ即時反映されます。'
+                      'Đổi địa chỉ IP máy chủ nội bộ (hoặc tên miền nếu có), Mã bảo mật Agent, Tên công ty và Email SMTP ngay tại đây — hiệu lực tức thì cho Bộ cài Agent 1-Click, Tem QR và hệ thống gửi Email.',
+                      'Update server IP (or optional domain), Agent Secret Key, Company Branding, and SMTP here — applies immediately to 1-Click Agent installers, QR labels, and Emails.',
+                      'サーバーIP（またはドメイン）、Agentキー、会社名、SMTP設定を変更すると1-ClickインストーラーやQRラベル・メールへ即時反映されます。'
                     )}
                   />
 
@@ -1081,36 +1083,22 @@ const ServerManagement: React.FC = () => {
                         title={
                           <span className="font-bold text-indigo-600 dark:text-indigo-400">
                             <GlobalOutlined className="mr-2" />
-                            {tr('1. Địa chỉ Máy chủ (LAN Nội bộ / VPS Thuê ngoài)', '1. Server Address (LAN / External VPS)', '1. サーバーアドレス（LAN / VPS）')}
+                            {tr('1. Địa chỉ Máy chủ & Kết nối Agent', '1. Server Address & Agent Sync', '1. サーバーアドレス・Agent接続')}
                           </span>
                         }
                       >
                         <Form.Item
-                          name="deploymentMode"
-                          label={tr('Chế độ triển khai', 'Deployment Mode', '運用モード')}
-                        >
-                          <Radio.Group optionType="button" buttonStyle="solid">
-                            <Radio.Button value="lan">
-                              {tr('Mạng LAN Nội bộ', 'Internal LAN', '社内LAN')}
-                            </Radio.Button>
-                            <Radio.Button value="vps">
-                              {tr('VPS Thuê ngoài / Domain HTTPS', 'External VPS / HTTPS Domain', '外部VPS / HTTPSドメイン')}
-                            </Radio.Button>
-                          </Radio.Group>
-                        </Form.Item>
-
-                        <Form.Item
                           name="publicUrl"
-                          label={tr('Địa chỉ truy cập công khai (IP hoặc Tên miền)', 'Public Server URL (IP or Domain)', '公開アクセスURL（IPまたはドメイン）')}
+                          label={tr('Địa chỉ truy cập Máy chủ (IP LAN hoặc Tên miền)', 'Server Access URL (LAN IP or Domain)', 'サーバーアクセスURL（LAN IPまたはドメイン）')}
                           rules={[{ required: true, message: tr('Vui lòng nhập địa chỉ máy chủ!', 'Server URL is required!', 'サーバーURLを入力してください') }]}
                           extra={tr(
-                            'VD LAN: http://192.168.20.17:90 • VD VPS: https://erp.congty.com hoặc http://103.x.x.x:90',
-                            'LAN example: http://192.168.20.17:90 • VPS example: https://erp.company.com',
-                            'LAN例: http://192.168.20.17:90 • VPS例: https://erp.company.com'
+                            'VD mạng LAN nội bộ: http://192.168.1.50:90 (nếu sau này có tên miền HTTPS chỉ cần nhập https://erp.congty.com)',
+                            'Internal LAN example: http://192.168.1.50:90 (also supports https://domain.com if needed)',
+                            '社内LAN例: http://192.168.1.50:90（必要に応じて https://domain.com にも対応）'
                           )}
                         >
                           <Input
-                            placeholder="http://192.168.20.17:90 hoặc https://erp.congty.com"
+                            placeholder="http://192.168.1.50:90"
                             addonAfter={
                               <Button
                                 type="link"
@@ -1119,10 +1107,6 @@ const ServerManagement: React.FC = () => {
                                 onClick={() => {
                                   const origin = window.location.origin;
                                   configForm.setFieldValue('publicUrl', origin);
-                                  if (origin.startsWith('https://')) {
-                                    configForm.setFieldValue('deploymentMode', 'vps');
-                                    configForm.setFieldValue('apiPort', '');
-                                  }
                                   message.info(tr(`Đã lấy địa chỉ: ${origin}`, `Filled: ${origin}`, `取得しました: ${origin}`));
                                 }}
                               >
@@ -1153,31 +1137,16 @@ const ServerManagement: React.FC = () => {
                           </div>
                         )}
 
-                        <Form.Item noStyle shouldUpdate={(prev, cur) => prev.deploymentMode !== cur.deploymentMode}>
-                          {({ getFieldValue }) => {
-                            const isVps = getFieldValue('deploymentMode') === 'vps';
-                            return (
-                              <Form.Item
-                                name="apiPort"
-                                label={tr('Cổng API dự phòng cho Agent (chỉ dùng cho LAN)', 'Agent Fallback API Port (LAN only)', 'Agent予備APIポート（LAN用）')}
-                                extra={
-                                  isVps
-                                    ? tr(
-                                        'Ở chế độ VPS/HTTPS, Agent tự đồng bộ thẳng qua cổng Web/HTTPS chuẩn (không cần mở cổng 3000 ra Internet).',
-                                        'In VPS/HTTPS mode, Agents sync directly through the Web/HTTPS proxy (port 3000 stays closed).',
-                                        'VPS/HTTPSモードでは標準Web/HTTPS経由で同期します（ポート3000不要）。'
-                                      )
-                                    : tr(
-                                        'Mặc định: 3000. Để trống nếu chỉ muốn Agent đi qua cổng Web Nginx.',
-                                        'Default: 3000. Leave empty to route Agents only through Nginx.',
-                                        '既定値: 3000。Nginx経由のみにする場合は空欄にしてください。'
-                                      )
-                                }
-                              >
-                                <Input disabled={isVps} placeholder={isVps ? tr('Tự động dùng cổng HTTPS/Web', 'Auto via HTTPS/Web', 'HTTPS/Web経由で自動') : '3000'} />
-                              </Form.Item>
-                            );
-                          }}
+                        <Form.Item
+                          name="apiPort"
+                          label={tr('Cổng API dự phòng cho Agent (Mặc định: 3000)', 'Agent Fallback API Port (Default: 3000)', 'Agent予備APIポート（既定: 3000）')}
+                          extra={tr(
+                            'Dùng để Agent đồng bộ ổn định trong mạng LAN. Tự động bỏ qua nếu bạn nhập địa chỉ https://.',
+                            'Used as fallback sync port on LAN. Automatically skipped when using https://.',
+                            '社内LANでの予備同期ポートです。https:// 指定時は自動で省略されます。'
+                          )}
+                        >
+                          <Input placeholder="3000" />
                         </Form.Item>
 
                         <Form.Item

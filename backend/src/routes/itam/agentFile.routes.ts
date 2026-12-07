@@ -78,10 +78,16 @@ router.get("/:filename", async (req: Request, res: Response) => {
     const queryServer = typeof req.query.server === "string" ? req.query.server.trim() : "";
     const reqOrigin = resolveRequestOrigin(req, cfg.webPort || "90");
 
-    // Ưu tiên: ?server= -> Cấu hình Web UI (nếu không phải localhost) -> Host thực tế trình duyệt đang mở
-    let chosenRawUrl = queryServer || cfg.publicUrl;
-    if (!queryServer && (!chosenRawUrl || /localhost|127\.0\.0\.1/i.test(chosenRawUrl)) && reqOrigin) {
+    // Ưu tiên: ?server= -> Cấu hình SuperAdmin đã chủ động lưu trên Web -> Địa chỉ thật trình duyệt đang mở (VD: http://192.168.20.17:90) -> .env
+    let chosenRawUrl = queryServer;
+    if (!chosenRawUrl && cfg.hasCustomPublicUrl && cfg.publicUrl) {
+      chosenRawUrl = cfg.publicUrl;
+    }
+    if (!chosenRawUrl && reqOrigin) {
       chosenRawUrl = reqOrigin;
+    }
+    if (!chosenRawUrl) {
+      chosenRawUrl = cfg.publicUrl;
     }
 
     const parsed = parseServerAddress(chosenRawUrl || DEFAULT_URL_PLACEHOLDER, cfg.webPort || "90");
