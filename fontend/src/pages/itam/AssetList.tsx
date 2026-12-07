@@ -1642,20 +1642,28 @@ const AssetList = () => {
         ]}
       >
         <div className="space-y-4 text-xs sm:text-sm">
-          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">
-            💡 <b>{tr('Giải pháp tự động cho Windows & Ubuntu:', 'One-Time Setup for Windows & Ubuntu:', 'Windows・Ubuntu 1回限りの自動設定：')}</b>{' '}
-            {tr(
-              'Chỉ cần chạy bộ cài 1 lần duy nhất với quyền Admin/root. Bộ cài tự đăng ký lịch chạy ngầm (Task Scheduler / Cronjob) và tự nhúng sẵn IP & khóa bảo mật của máy chủ này.',
-              'Run the installer once with Admin/root privileges. It registers a background schedule (Task Scheduler / Cronjob) and is pre-configured with this server IP and secret key.',
-              '管理者/root権限で1回実行するだけで、バックグラウンドの定期実行（タスクスケジューラ/Cron）が自動登録されます。このサーバーのIPとシークレットキーが自動設定済みです。'
-            )}
+          <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 space-y-1">
+            <div>
+              💡 <b>{tr('Giải pháp 1-Click cho cả mạng LAN & VPS bên ngoài:', 'One-Click Setup for LAN & External VPS:', 'LAN・外部VPS両対応 1-Click導入：')}</b>{' '}
+              {tr(
+                'Chạy bộ cài 1 lần với quyền Admin/root. Bộ cài đã nhúng sẵn địa chỉ máy chủ hiện tại và cho phép bạn bấm Enter để dùng ngay HOẶC gõ trực tiếp IP / Tên miền VPS mới ngay trong lúc cài (lưu vào agent.conf, không mất khi cập nhật).',
+                'Run once with Admin/root privileges. It comes pre-filled with this server address—just press Enter to accept OR enter any other IP / VPS HTTPS domain right during installation.',
+                '管理者/root権限で1回実行するだけ。既定のサーバーURLでそのままEnter、または実行時に別のIPやVPSのHTTPSドメインを直接入力できます。'
+              )}
+            </div>
+            <div className="text-xs opacity-90">
+              🌐 {tr('Địa chỉ nhúng mặc định:', 'Default embedded address:', '既定の接続先：')}{' '}
+              <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/70">
+                {branding.publicUrl && !/localhost|127\.0\.0\.1/i.test(branding.publicUrl) ? branding.publicUrl : window.location.origin}
+              </code>
+            </div>
           </div>
 
           {/* 1. WINDOWS 7 / 10 / 11 */}
-          <div className="p-3.5 rounded-xl border bg-slate-50 space-y-2.5">
-            <div className="font-bold text-slate-800 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl border bg-slate-50 dark:bg-slate-800/60 dark:border-slate-700 space-y-2.5">
+            <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
               <span>🪟 {tr('Cách 1: Cho máy Windows 7, Windows 10, Windows 11', 'Option 1: Windows 7 / 10 / 11 Endpoints', '方法1：Windows 7 / 10 / 11 端末向け')}</span>
-              <Tag color="blue">{tr('Chạy 1 lần duy nhất', 'Run once', '1回実行のみ')}</Tag>
+              <Tag color="blue">{tr('Cho phép nhập IP / VPS khi cài', 'Interactive IP / VPS setup', '導入時にIP/VPS設定可能')}</Tag>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -1685,18 +1693,18 @@ const AssetList = () => {
 
             <div className="pt-1">
               <div className="text-xs font-semibold text-gray-500 mb-1">
-                {tr('Hoặc mở Command Prompt (Admin) và dán 1 dòng lệnh:', 'Or run this 1-line command in Command Prompt (Admin):', 'または管理者コマンドプロンプトで以下の1行を実行：')}
+                {tr('Hoặc mở Command Prompt (Admin) và dán 1 dòng lệnh (hỗ trợ cả HTTP LAN & HTTPS VPS):', 'Or run this 1-line command in Command Prompt (Admin) (LAN & HTTPS VPS ready):', 'または管理者コマンドプロンプトで以下の1行を実行（LAN・HTTPS VPS対応）：')}
               </div>
               <div className="flex items-center gap-2 bg-slate-900 text-emerald-400 p-2 rounded font-mono text-xs overflow-x-auto">
                 <code className="flex-1 whitespace-nowrap">
-                  {`powershell -NoProfile -ExecutionPolicy Bypass -Command "$wc=New-Object System.Net.WebClient;$wc.DownloadFile('${window.location.origin}/agent/cai_dat_tu_dong_windows.bat', '$env:TEMP\\install_itam.bat');Start-Process '$env:TEMP\\install_itam.bat' -Verb RunAs"`}
+                  {`powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072;$wc=New-Object System.Net.WebClient;$wc.DownloadFile('${window.location.origin}/agent/cai_dat_tu_dong_windows.bat', '$env:TEMP\\install_itam.bat');Start-Process '$env:TEMP\\install_itam.bat' -Verb RunAs"`}
                 </code>
                 <Button
                   size="small"
                   icon={<CopyOutlined />}
                   onClick={() => {
                     navigator.clipboard.writeText(
-                      `powershell -NoProfile -ExecutionPolicy Bypass -Command "$wc=New-Object System.Net.WebClient;$wc.DownloadFile('${window.location.origin}/agent/cai_dat_tu_dong_windows.bat', '$env:TEMP\\install_itam.bat');Start-Process '$env:TEMP\\install_itam.bat' -Verb RunAs"`
+                      `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072;$wc=New-Object System.Net.WebClient;$wc.DownloadFile('${window.location.origin}/agent/cai_dat_tu_dong_windows.bat', '$env:TEMP\\install_itam.bat');Start-Process '$env:TEMP\\install_itam.bat' -Verb RunAs"`
                     );
                     message.success(tr('Đã sao chép lệnh cài đặt tự động cho Windows!', 'Copied Windows installer command!', 'Windows導入コマンドをコピーしました！'));
                   }}
@@ -1708,10 +1716,10 @@ const AssetList = () => {
           </div>
 
           {/* 2. UBUNTU / LINUX */}
-          <div className="p-3.5 rounded-xl border bg-slate-50 space-y-2.5">
-            <div className="font-bold text-slate-800 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl border bg-slate-50 dark:bg-slate-800/60 dark:border-slate-700 space-y-2.5">
+            <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
               <span>🐧 {tr('Cách 2: Cho máy trạm / Server chạy Ubuntu / Debian Linux', 'Option 2: Ubuntu / Debian Linux Workstations & Servers', '方法2：Ubuntu / Debian Linux 端末・サーバー向け')}</span>
-              <Tag color="orange">{tr('Tự động Cronjob @reboot & hàng ngày', 'Auto Cronjob @reboot & daily', '自動Cron（再起動時・毎日）')}</Tag>
+              <Tag color="orange">{tr('Hỏi IP/VPS + tự động Cronjob', 'Interactive IP/VPS + Auto Cronjob', 'IP/VPS設定＋自動Cron')}</Tag>
             </div>
 
             <div className="flex flex-wrap gap-2">

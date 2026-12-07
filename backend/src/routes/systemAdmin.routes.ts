@@ -11,6 +11,9 @@ import {
   downloadBackupFile,
   deleteBackupFile,
   restoreDatabaseBackup,
+  getDynamicServerConfig,
+  updateDynamicServerConfig,
+  testDynamicEmailConfig,
 } from '../controllers/systemAdmin.controller';
 
 const router = Router();
@@ -33,6 +36,9 @@ const backupUpload = multer({
 router.use(protect, restrictTo('ROLE-ADMIN'));
 
 router.get('/overview', getServerOverview);
+router.get('/config', getDynamicServerConfig);
+router.put('/config', updateDynamicServerConfig);
+router.post('/config/test-email', testDynamicEmailConfig);
 router.get('/backups', listServerBackups);
 router.post('/backups/create', createBackupSnapshot);
 router.get('/backups/export-now', exportBackupNow);

@@ -235,6 +235,10 @@ load_env_file() {
 
 AUTO_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 [ -z "$AUTO_IP" ] && AUTO_IP="127.0.0.1"
+AUTO_PUBLIC_IP=""
+if command -v curl >/dev/null 2>&1; then
+    AUTO_PUBLIC_IP="$(curl -4 -fsS --max-time 3 https://api.ipify.org 2>/dev/null || true)"
+fi
 
 # -----------------------------------------------------------------------------
 # BUOC 2: PHAT HIEN MAY CHU CU (DA CO .env HOAC backend/.env) HAY MAY CHU MOI
@@ -322,19 +326,61 @@ if [ "$NEED_WIZARD" = "y" ]; then
     read -r -p "  1. Ten cong ty viet tat (VD: ABC, TOWA) [Mac dinh: ERP]: " IN_COMPANY
     COMPANY_NAME="${IN_COMPANY:-ERP}"
 
-    read -r -p "  2. Dia chi IP LAN may chu nay [Tu do: $AUTO_IP]: " IN_IP
-    SERVER_IP="${IN_IP:-$AUTO_IP}"
-
-    read -r -p "  3. Cong truy cap Web [Mac dinh: 90]: " IN_WEB_PORT
-    IN_WEB_PORT="${IN_WEB_PORT// /}"
-    if [[ "$IN_WEB_PORT" =~ ^[0-9]+$ ]] && [ "$IN_WEB_PORT" -ge 1 ] && [ "$IN_WEB_PORT" -le 65535 ]; then
-        WEB_PORT="$IN_WEB_PORT"
+    echo ""
+    echo "  2. Chon moi truong trien khai may chu:"
+    echo "     [1] May chu LAN noi bo tai cong ty (IP LAN: ${AUTO_IP})"
+    if [ -n "$AUTO_PUBLIC_IP" ] && [ "$AUTO_PUBLIC_IP" != "$AUTO_IP" ]; then
+        echo "     [2] VPS thue ngoai / Internet (Public IP: ${AUTO_PUBLIC_IP} hoac Ten mien HTTPS)"
     else
-        WEB_PORT="90"
+        echo "     [2] VPS thue ngoai / Internet (Public IP hoac Ten mien HTTPS)"
     fi
+    read -r -p "     Lua chon cua ban [Mac dinh: 1]: " IN_DEPLOY_MODE
+    IN_DEPLOY_MODE="${IN_DEPLOY_MODE:-1}"
 
-    API_PORT="3000"
-    FRONTEND_URL="http://${SERVER_IP}:${WEB_PORT}"
+    DEPLOYMENT_MODE="lan"
+    if [ "$IN_DEPLOY_MODE" = "2" ]; then
+        DEPLOYMENT_MODE="vps"
+        SUGGEST_VPS="${AUTO_PUBLIC_IP:-$AUTO_IP}"
+        read -r -p "     - Nhap Public IP hoac Ten mien HTTPS (VD: https://erp.congty.com) [Mac dinh: ${SUGGEST_VPS}]: " IN_VPS_ADDR
+        IN_VPS_ADDR="${IN_VPS_ADDR:-$SUGGEST_VPS}"
+        read -r -p "  3. Cong truy cap Web Docker [Mac dinh: 80 neu dung VPS, hoac 90]: " IN_WEB_PORT
+        IN_WEB_PORT="${IN_WEB_PORT// /}"
+        if [[ "$IN_WEB_PORT" =~ ^[0-9]+$ ]] && [ "$IN_WEB_PORT" -ge 1 ] && [ "$IN_WEB_PORT" -le 65535 ]; then
+            WEB_PORT="$IN_WEB_PORT"
+        else
+            WEB_PORT="80"
+        fi
+        API_PORT="3000"
+        if [[ "$IN_VPS_ADDR" =~ ^https?:// ]]; then
+            FRONTEND_URL="${IN_VPS_ADDR%/}"
+            SERVER_IP="$(echo "$FRONTEND_URL" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##')"
+        else
+            SERVER_IP="${IN_VPS_ADDR%%:*}"
+            if [ "$WEB_PORT" = "80" ]; then
+                FRONTEND_URL="http://${SERVER_IP}"
+            else
+                FRONTEND_URL="http://${SERVER_IP}:${WEB_PORT}"
+            fi
+        fi
+    else
+        read -r -p "     - Dia chi IP LAN may chu nay [Tu do: $AUTO_IP]: " IN_IP
+        SERVER_IP="${IN_IP:-$AUTO_IP}"
+
+        read -r -p "  3. Cong truy cap Web [Mac dinh: 90]: " IN_WEB_PORT
+        IN_WEB_PORT="${IN_WEB_PORT// /}"
+        if [[ "$IN_WEB_PORT" =~ ^[0-9]+$ ]] && [ "$IN_WEB_PORT" -ge 1 ] && [ "$IN_WEB_PORT" -le 65535 ]; then
+            WEB_PORT="$IN_WEB_PORT"
+        else
+            WEB_PORT="90"
+        fi
+
+        API_PORT="3000"
+        if [ "$WEB_PORT" = "80" ]; then
+            FRONTEND_URL="http://${SERVER_IP}"
+        else
+            FRONTEND_URL="http://${SERVER_IP}:${WEB_PORT}"
+        fi
+    fi
 
     echo ""
     echo "  4. Chon che do Database PostgreSQL:"
@@ -406,6 +452,7 @@ APP_TITLE=${COMPANY_NAME} ERP
 QR_LABEL_HEADER=${COMPANY_NAME} IT ASSET
 COMPANY_SUBTITLE=He thong Quan tri Doanh nghiep & Tai san IT
 
+DEPLOYMENT_MODE=${DEPLOYMENT_MODE}
 SERVER_IP=${SERVER_IP}
 WEB_PORT=${WEB_PORT}
 API_PORT=${API_PORT}

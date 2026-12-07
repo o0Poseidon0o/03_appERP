@@ -3,24 +3,68 @@
 # Features: Win7/PS2.0 + Hardware Health (CPU/RAM/SMART Disk) + Multi-Software License Scan
 # =============================================================================
 
-# --- 1. CẤU HÌNH ---
+# --- 1. CẤU HÌNH (Tự động ưu tiên đọc file agent.conf nếu có - hỗ trợ cả LAN & VPS HTTPS) ---
 $IsDevMode      = $false                     # $true = Localhost, $false = Server
+$ServerUrl      = "http://192.168.20.17:90"
 $ServerIP       = "192.168.20.17"
 $ServerPort     = "3000"
 $FallbackPort   = "90"
 $AgentSecretKey = "@Towa2026!#Secure_Agent_998811_AbCdEf"
-$ApiKey         = $AgentSecretKey
 
-# --- 2. URL & TLS (Tương thích cả Windows 7 .NET 2.0/3.5 và Windows 10/11) ---
+# Đọc file cấu hình agent.conf (do bộ cài 1-Click tạo ra, không bị ghi đè khi auto-update)
+$ConfCandidates = @(
+    "C:\ProgramData\TowaITAM\agent.conf"
+)
+try {
+    if ($MyInvocation.MyCommand.Path) {
+        $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+        if ($scriptDir) { $ConfCandidates += (Join-Path $scriptDir "agent.conf") }
+    }
+} catch {}
+
+foreach ($cf in $ConfCandidates) {
+    if (Test-Path $cf) {
+        try {
+            Get-Content -Path $cf | ForEach-Object {
+                $ln = $_.Trim()
+                if ($ln -and -not $ln.StartsWith("#") -and $ln.Contains("=")) {
+                    $eq = $ln.IndexOf("=")
+                    $k = $ln.Substring(0, $eq).Trim().ToUpper()
+                    $v = $ln.Substring($eq + 1).Trim()
+                    if ($k -eq "SERVER_URL" -and $v) { $ServerUrl = $v.TrimEnd("/") }
+                    elseif ($k -eq "SERVER_IP" -and $v) { $ServerIP = $v }
+                    elseif ($k -eq "API_PORT") { $ServerPort = $v }
+                    elseif ($k -eq "WEB_PORT" -and $v) { $FallbackPort = $v }
+                    elseif ($k -eq "AGENT_SECRET_KEY" -and $v) { $AgentSecretKey = $v }
+                }
+            }
+            break
+        } catch {}
+    }
+}
+$ApiKey = $AgentSecretKey
+
+# --- 2. URL & TLS (Tương thích cả Windows 7 .NET 2.0/3.5, Windows 10/11 & VPS HTTPS) ---
 if ($IsDevMode) {
-    $BaseUrl = "http://127.0.0.1:$ServerPort"
+    $BaseUrl = "http://127.0.0.1:3000"
     $CandidateApiUrls = @("$BaseUrl/api/assets/sync")
 } else {
-    $BaseUrl = "http://${ServerIP}:${ServerPort}"
-    $CandidateApiUrls = @(
-        "http://${ServerIP}:${ServerPort}/api/assets/sync",
-        "http://${ServerIP}:${FallbackPort}/api/assets/sync"
-    )
+    $CandidateApiUrls = @()
+    if ($ServerUrl) {
+        $CandidateApiUrls += "$($ServerUrl.TrimEnd('/'))/api/assets/sync"
+    }
+    $isHttps = ($ServerUrl -and $ServerUrl.ToLower().StartsWith("https://"))
+    if (-not $isHttps -and $ServerIP) {
+        if ($ServerPort) {
+            $uApi = "http://${ServerIP}:${ServerPort}/api/assets/sync"
+            if ($CandidateApiUrls -notcontains $uApi) { $CandidateApiUrls += $uApi }
+        }
+        if ($FallbackPort) {
+            $uWeb = "http://${ServerIP}:${FallbackPort}/api/assets/sync"
+            if ($CandidateApiUrls -notcontains $uWeb) { $CandidateApiUrls += $uWeb }
+        }
+    }
+    $BaseUrl = if ($ServerUrl) { $ServerUrl } else { "http://${ServerIP}:${FallbackPort}" }
 }
 $ApiUrl = $CandidateApiUrls[0]
 try {

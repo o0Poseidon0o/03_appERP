@@ -11,6 +11,8 @@ import {
   Alert,
   Modal,
   Input,
+  InputNumber,
+  Form,
   Radio,
   Upload,
   Space,
@@ -19,6 +21,7 @@ import {
   Tooltip,
   Badge,
   Steps,
+  Divider,
   App as AntdApp,
 } from 'antd';
 import type { UploadFile } from 'antd/es/upload/interface';
@@ -42,9 +45,17 @@ import {
   ThunderboltOutlined,
   VideoCameraOutlined,
   InfoCircleOutlined,
+  SettingOutlined,
+  GlobalOutlined,
+  MailOutlined,
+  KeyOutlined,
+  SaveOutlined,
+  SendOutlined,
+  CopyOutlined,
 } from '@ant-design/icons';
 import axiosClient from '../../api/axiosClient';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { refreshBranding } from '../../hooks/useBranding';
 
 const { Dragger } = Upload;
 
@@ -133,6 +144,25 @@ interface BackupFileItem {
   createdAt: string;
 }
 
+interface DynamicServerConfig {
+  deploymentMode: 'lan' | 'vps';
+  publicUrl: string;
+  protocol: 'http' | 'https';
+  serverHost: string;
+  webPort: string;
+  apiPort: string;
+  companyName: string;
+  appTitle: string;
+  qrLabelHeader: string;
+  companySubtitle: string;
+  agentSecretKey: string;
+  mailHost: string;
+  mailPort: number;
+  mailUser: string;
+  hasMailPass: boolean;
+  detectedLocalIps?: string[];
+}
+
 const formatBytes = (bytes?: number | null): string => {
   const b = Number(bytes || 0);
   if (!b || b <= 0) return '0 B';
@@ -173,6 +203,11 @@ const ServerManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<ServerOverview | null>(null);
   const [backups, setBackups] = useState<BackupFileItem[]>([]);
+  const [serverConfig, setServerConfig] = useState<DynamicServerConfig | null>(null);
+  const [configForm] = Form.useForm();
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [testEmailTarget, setTestEmailTarget] = useState('');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   // Backup export states
   const [backupMode, setBackupMode] = useState<'sql_gz' | 'sql' | 'full_package'>('sql_gz');
@@ -191,12 +226,31 @@ const ServerManagement: React.FC = () => {
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [ovRes, bakRes] = await Promise.all([
+      const [ovRes, bakRes, cfgRes] = await Promise.all([
         axiosClient.get('/system-admin/overview'),
         axiosClient.get('/system-admin/backups'),
+        axiosClient.get('/system-admin/config').catch(() => null),
       ]);
       setOverview(ovRes.data?.data || null);
       setBackups(Array.isArray(bakRes.data?.data) ? bakRes.data.data : []);
+      if (cfgRes?.data?.data) {
+        const cfg: DynamicServerConfig = cfgRes.data.data;
+        setServerConfig(cfg);
+        configForm.setFieldsValue({
+          deploymentMode: cfg.deploymentMode,
+          publicUrl: cfg.publicUrl,
+          apiPort: cfg.apiPort,
+          companyName: cfg.companyName,
+          appTitle: cfg.appTitle,
+          qrLabelHeader: cfg.qrLabelHeader,
+          companySubtitle: cfg.companySubtitle,
+          agentSecretKey: cfg.agentSecretKey,
+          mailHost: cfg.mailHost || 'smtp.gmail.com',
+          mailPort: cfg.mailPort || 587,
+          mailUser: cfg.mailUser || '',
+          mailPass: '',
+        });
+      }
     } catch (err: any) {
       message.error(
         err?.response?.data?.message ||
@@ -205,7 +259,63 @@ const ServerManagement: React.FC = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [message, tr]);
+  }, [configForm, message, tr]);
+
+  const handleSaveServerConfig = async () => {
+    try {
+      const vals = await configForm.validateFields();
+      setSavingConfig(true);
+      const res = await axiosClient.put('/system-admin/config', {
+        ...vals,
+        apiPort: vals.deploymentMode === 'vps' ? '' : String(vals.apiPort || '').trim(),
+      });
+      const updated = res.data?.data;
+      if (updated) {
+        setServerConfig((prev) => ({ ...updated, detectedLocalIps: prev?.detectedLocalIps }));
+        configForm.setFieldValue('mailPass', '');
+        configForm.setFieldValue('publicUrl', updated.publicUrl);
+      }
+      await refreshBranding();
+      message.success(
+        res.data?.message ||
+          tr('Đã lưu cấu hình máy chủ thành công!', 'Server settings saved!', 'サーバー設定を保存しました！')
+      );
+    } catch (err: any) {
+      if (err?.errorFields) return;
+      message.error(
+        err?.response?.data?.message ||
+          tr('Lưu cấu hình thất bại', 'Failed to save settings', '設定の保存に失敗しました')
+      );
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    const target = testEmailTarget.trim();
+    if (!target || !target.includes('@')) {
+      message.warning(tr('Vui lòng nhập email nhận thử nghiệm hợp lệ!', 'Please enter a valid recipient email!', 'テスト送信先のメールアドレスを入力してください'));
+      return;
+    }
+    setSendingTestEmail(true);
+    try {
+      const res = await axiosClient.post('/system-admin/config/test-email', { toEmail: target });
+      message.success(res.data?.message || tr('Gửi email thử nghiệm thành công!', 'Test email sent!', 'テストメールを送信しました！'));
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || tr('Gửi email thất bại', 'Test email failed', 'メール送信に失敗しました'));
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const generateRandomAgentKey = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    let key = 'ERP_';
+    for (let i = 0; i < 28; i++) {
+      key += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    configForm.setFieldValue('agentSecretKey', key);
+  };
 
   useEffect(() => {
     fetchAll();
@@ -937,6 +1047,289 @@ const ServerManagement: React.FC = () => {
                     />
                   </div>
                 </div>
+              ),
+            },
+            {
+              key: 'settings',
+              label: (
+                <span>
+                  <SettingOutlined /> {tr('Cấu hình IP / VPS & Email', 'Server IP / VPS & Email', 'IP・VPS・メール設定')}
+                </span>
+              ),
+              children: (
+                <Form form={configForm} layout="vertical" onFinish={handleSaveServerConfig}>
+                  <Alert
+                    type="info"
+                    showIcon
+                    className="mb-4"
+                    message={tr(
+                      'Cấu hình trực tiếp trên giao diện Web — KHÔNG cần SSH vào Ubuntu hay sửa file .env!',
+                      'Configure directly from Web UI — no Ubuntu SSH or .env editing required!',
+                      'Web画面から直接設定可能 — Ubuntu SSHや .env の手動編集は不要です！'
+                    )}
+                    description={tr(
+                      'Mọi thay đổi về IP/Tên miền VPS, Mã bảo mật Agent, Tên công ty và Email SMTP sẽ có hiệu lực ngay lập tức cho Bộ cài Agent 1-Click, Tem QR và hệ thống gửi Email.',
+                      'Changes to Server IP/VPS Domain, Agent Secret Key, Company Branding, and SMTP take effect immediately for 1-Click Agent installers, QR labels, and Emails.',
+                      'サーバーIP/VPSドメイン、Agentキー、会社名、SMTP設定は1-ClickインストーラーやQRラベル・メール送信へ即時反映されます。'
+                    )}
+                  />
+
+                  <Row gutter={[16, 16]}>
+                    <Col xs={24} lg={12}>
+                      <Card
+                        size="small"
+                        title={
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                            <GlobalOutlined className="mr-2" />
+                            {tr('1. Địa chỉ Máy chủ (LAN Nội bộ / VPS Thuê ngoài)', '1. Server Address (LAN / External VPS)', '1. サーバーアドレス（LAN / VPS）')}
+                          </span>
+                        }
+                      >
+                        <Form.Item
+                          name="deploymentMode"
+                          label={tr('Chế độ triển khai', 'Deployment Mode', '運用モード')}
+                        >
+                          <Radio.Group optionType="button" buttonStyle="solid">
+                            <Radio.Button value="lan">
+                              {tr('Mạng LAN Nội bộ', 'Internal LAN', '社内LAN')}
+                            </Radio.Button>
+                            <Radio.Button value="vps">
+                              {tr('VPS Thuê ngoài / Domain HTTPS', 'External VPS / HTTPS Domain', '外部VPS / HTTPSドメイン')}
+                            </Radio.Button>
+                          </Radio.Group>
+                        </Form.Item>
+
+                        <Form.Item
+                          name="publicUrl"
+                          label={tr('Địa chỉ truy cập công khai (IP hoặc Tên miền)', 'Public Server URL (IP or Domain)', '公開アクセスURL（IPまたはドメイン）')}
+                          rules={[{ required: true, message: tr('Vui lòng nhập địa chỉ máy chủ!', 'Server URL is required!', 'サーバーURLを入力してください') }]}
+                          extra={tr(
+                            'VD LAN: http://192.168.20.17:90 • VD VPS: https://erp.congty.com hoặc http://103.x.x.x:90',
+                            'LAN example: http://192.168.20.17:90 • VPS example: https://erp.company.com',
+                            'LAN例: http://192.168.20.17:90 • VPS例: https://erp.company.com'
+                          )}
+                        >
+                          <Input
+                            placeholder="http://192.168.20.17:90 hoặc https://erp.congty.com"
+                            addonAfter={
+                              <Button
+                                type="link"
+                                size="small"
+                                className="p-0 h-auto"
+                                onClick={() => {
+                                  const origin = window.location.origin;
+                                  configForm.setFieldValue('publicUrl', origin);
+                                  if (origin.startsWith('https://')) {
+                                    configForm.setFieldValue('deploymentMode', 'vps');
+                                    configForm.setFieldValue('apiPort', '');
+                                  }
+                                  message.info(tr(`Đã lấy địa chỉ: ${origin}`, `Filled: ${origin}`, `取得しました: ${origin}`));
+                                }}
+                              >
+                                {tr('Lấy URL hiện tại', 'Use Current URL', '現在URLを取得')}
+                              </Button>
+                            }
+                          />
+                        </Form.Item>
+
+                        {serverConfig?.detectedLocalIps && serverConfig.detectedLocalIps.length > 0 && (
+                          <div className="mb-3 -mt-2 flex items-center gap-1.5 flex-wrap text-xs text-slate-500">
+                            <span>{tr('IP máy chủ phát hiện được:', 'Detected host IPs:', '検出されたIP:')}</span>
+                            {serverConfig.detectedLocalIps.map((ip) => (
+                              <Tag
+                                key={ip}
+                                className="cursor-pointer m-0"
+                                color="blue"
+                                onClick={() =>
+                                  configForm.setFieldValue(
+                                    'publicUrl',
+                                    `http://${ip}:${serverConfig.webPort || '90'}`
+                                  )
+                                }
+                              >
+                                {ip}
+                              </Tag>
+                            ))}
+                          </div>
+                        )}
+
+                        <Form.Item noStyle shouldUpdate={(prev, cur) => prev.deploymentMode !== cur.deploymentMode}>
+                          {({ getFieldValue }) => {
+                            const isVps = getFieldValue('deploymentMode') === 'vps';
+                            return (
+                              <Form.Item
+                                name="apiPort"
+                                label={tr('Cổng API dự phòng cho Agent (chỉ dùng cho LAN)', 'Agent Fallback API Port (LAN only)', 'Agent予備APIポート（LAN用）')}
+                                extra={
+                                  isVps
+                                    ? tr(
+                                        'Ở chế độ VPS/HTTPS, Agent tự đồng bộ thẳng qua cổng Web/HTTPS chuẩn (không cần mở cổng 3000 ra Internet).',
+                                        'In VPS/HTTPS mode, Agents sync directly through the Web/HTTPS proxy (port 3000 stays closed).',
+                                        'VPS/HTTPSモードでは標準Web/HTTPS経由で同期します（ポート3000不要）。'
+                                      )
+                                    : tr(
+                                        'Mặc định: 3000. Để trống nếu chỉ muốn Agent đi qua cổng Web Nginx.',
+                                        'Default: 3000. Leave empty to route Agents only through Nginx.',
+                                        '既定値: 3000。Nginx経由のみにする場合は空欄にしてください。'
+                                      )
+                                }
+                              >
+                                <Input disabled={isVps} placeholder={isVps ? tr('Tự động dùng cổng HTTPS/Web', 'Auto via HTTPS/Web', 'HTTPS/Web経由で自動') : '3000'} />
+                              </Form.Item>
+                            );
+                          }}
+                        </Form.Item>
+
+                        <Form.Item
+                          name="agentSecretKey"
+                          label={
+                            <span className="flex items-center gap-1.5">
+                              <KeyOutlined /> {tr('Mã bảo mật đồng bộ Agent (AGENT_SECRET_KEY)', 'Agent Sync Secret Key', 'エージェント同期シークレットキー')}
+                            </span>
+                          }
+                          rules={[{ required: true }]}
+                        >
+                          <Input.Password
+                            placeholder="@Towa2026!#..."
+                            addonAfter={
+                              <Space size={6}>
+                                <Tooltip title={tr('Sao chép mã bảo mật', 'Copy key', 'コピー')}>
+                                  <CopyOutlined
+                                    className="cursor-pointer"
+                                    onClick={() => {
+                                      const k = configForm.getFieldValue('agentSecretKey');
+                                      if (k) {
+                                        navigator.clipboard.writeText(k);
+                                        message.success(tr('Đã sao chép mã bảo mật Agent!', 'Agent key copied!', 'コピーしました'));
+                                      }
+                                    }}
+                                  />
+                                </Tooltip>
+                                <Divider type="vertical" className="m-0" />
+                                <Button type="link" size="small" className="p-0 h-auto text-xs" onClick={generateRandomAgentKey}>
+                                  {tr('Tạo mã mới', 'Generate', '新規生成')}
+                                </Button>
+                              </Space>
+                            }
+                          />
+                        </Form.Item>
+                      </Card>
+                    </Col>
+
+                    <Col xs={24} lg={12}>
+                      <div className="space-y-4">
+                        <Card
+                          size="small"
+                          title={
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              <CloudServerOutlined className="mr-2" />
+                              {tr('2. Thương hiệu Công ty & Tem QR', '2. Company Branding & QR Labels', '2. 会社ブランド・QRラベル設定')}
+                            </span>
+                          }
+                        >
+                          <Row gutter={12}>
+                            <Col xs={24} sm={12}>
+                              <Form.Item name="companyName" label={tr('Tên công ty viết tắt', 'Company Short Name', '会社略称')}>
+                                <Input placeholder="TOWA" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Form.Item name="appTitle" label={tr('Tiêu đề hệ thống Web', 'Web App Title', 'Webタイトル')}>
+                                <Input placeholder="TOWA ERP" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Form.Item name="qrLabelHeader" label={tr('Tiêu đề in trên tem QR', 'QR Label Header', 'QRラベル見出し')}>
+                                <Input placeholder="TOWA IT ASSET" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Form.Item name="companySubtitle" label={tr('Phụ đề trang đăng nhập', 'Login Subtitle', 'サブタイトル')}>
+                                <Input placeholder="Hệ thống Quản trị Doanh nghiệp & Tài sản IT" />
+                              </Form.Item>
+                            </Col>
+                          </Row>
+                        </Card>
+
+                        <Card
+                          size="small"
+                          title={
+                            <span className="font-bold text-amber-600 dark:text-amber-400">
+                              <MailOutlined className="mr-2" />
+                              {tr('3. Cấu hình Email SMTP (Quên mật khẩu & Thông báo)', '3. SMTP Email Configuration', '3. SMTPメール設定')}
+                            </span>
+                          }
+                        >
+                          <Row gutter={12}>
+                            <Col xs={24} sm={16}>
+                              <Form.Item name="mailHost" label="SMTP Host">
+                                <Input placeholder="smtp.gmail.com" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8}>
+                              <Form.Item name="mailPort" label="Port">
+                                <InputNumber className="w-full" min={1} max={65535} placeholder="587" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Form.Item name="mailUser" label={tr('Email gửi đi', 'Sender Email', '送信元メール')}>
+                                <Input placeholder="it.company@gmail.com" />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Form.Item
+                                name="mailPass"
+                                label={
+                                  <span>
+                                    {tr('Mật khẩu ứng dụng (App Password)', 'App Password', 'アプリパスワード')}{' '}
+                                    {serverConfig?.hasMailPass && (
+                                      <Tag color="green" className="ml-1 m-0">{tr('Đã lưu', 'Saved', '保存済')}</Tag>
+                                    )}
+                                  </span>
+                                }
+                              >
+                                <Input.Password
+                                  placeholder={
+                                    serverConfig?.hasMailPass
+                                      ? tr('Để trống nếu giữ mật khẩu cũ', 'Leave blank to keep existing', '変更しない場合は空欄')
+                                      : tr('Nhập App Password 16 ký tự', 'Enter 16-char App Password', '16桁アプリパスワード')
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                          </Row>
+
+                          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                            <Input
+                              value={testEmailTarget}
+                              onChange={(e) => setTestEmailTarget(e.target.value)}
+                              placeholder={tr('Nhập email nhận để test gửi thử...', 'Recipient email for test...', 'テスト送信先メールアドレス...')}
+                            />
+                            <Button
+                              icon={<SendOutlined />}
+                              loading={sendingTestEmail}
+                              onClick={handleSendTestEmail}
+                            >
+                              {tr('Gửi thử nghiệm', 'Send Test Email', 'テスト送信')}
+                            </Button>
+                          </div>
+                        </Card>
+                      </div>
+                    </Col>
+                  </Row>
+
+                  <div className="flex justify-end mt-4">
+                    <Button
+                      type="primary"
+                      size="large"
+                      icon={<SaveOutlined />}
+                      loading={savingConfig}
+                      htmlType="submit"
+                    >
+                      {tr('Lưu toàn bộ cấu hình Máy chủ (Áp dụng ngay)', 'Save Server Configuration (Apply Instantly)', 'サーバー設定を保存（即時適用）')}
+                    </Button>
+                  </div>
+                </Form>
               ),
             },
             {

@@ -6,8 +6,9 @@
 ' =============================================================================
 Option Explicit
 
-' --- 1. CAU HINH ---
-Dim ServerIP, ServerPort, FallbackPort, AgentSecretKey
+' --- 1. CAU HINH (Tu dong doc file agent.conf neu co - ho tro ca LAN IP & VPS HTTPS) ---
+Dim ServerUrl, ServerIP, ServerPort, FallbackPort, AgentSecretKey
+ServerUrl      = "http://192.168.20.17:90"
 ServerIP       = "192.168.20.17"
 ServerPort     = "3000"
 FallbackPort   = "90"
@@ -28,6 +29,35 @@ Dim overallHealth, overallHealthText, diskHealthStatus, diskHealthText
 Set objShell = CreateObject("WScript.Shell")
 Set objFSO = CreateObject("Scripting.FileSystemObject")
 Set objNetwork = CreateObject("WScript.Network")
+
+' Doc cau hinh dong tu C:\ProgramData\TowaITAM\agent.conf (khong mat khi auto-update)
+Dim confPath, confFile, confLine, confEq, confK, confV
+confPath = "C:\ProgramData\TowaITAM\agent.conf"
+If Not objFSO.FileExists(confPath) Then
+    confPath = objFSO.GetParentFolderName(WScript.ScriptFullName) & "\agent.conf"
+End If
+If objFSO.FileExists(confPath) Then
+    On Error Resume Next
+    Set confFile = objFSO.OpenTextFile(confPath, 1)
+    Do While Not confFile.AtEndOfStream
+        confLine = Trim(confFile.ReadLine)
+        confEq = InStr(confLine, "=")
+        If confEq > 1 And Left(confLine, 1) <> "#" Then
+            confK = UCase(Trim(Left(confLine, confEq - 1)))
+            confV = Trim(Mid(confLine, confEq + 1))
+            If confK = "SERVER_URL" And confV <> "" Then ServerUrl = confV
+            If confK = "SERVER_IP" And confV <> "" Then ServerIP = confV
+            If confK = "API_PORT" Then ServerPort = confV
+            If confK = "WEB_PORT" And confV <> "" Then FallbackPort = confV
+            If confK = "AGENT_SECRET_KEY" And confV <> "" Then AgentSecretKey = confV
+        End If
+    Loop
+    confFile.Close
+    On Error GoTo 0
+End If
+Do While Right(ServerUrl, 1) = "/"
+    ServerUrl = Left(ServerUrl, Len(ServerUrl) - 1)
+Loop
 
 hostname = objNetwork.ComputerName
 username = objNetwork.UserDomain & "\" & objNetwork.UserName
@@ -1151,10 +1181,14 @@ jsonPayload = "{" & _
     """timestamp"":""" & FormatDateTime_ISO() & """" & _
 "}"
 
-' --- 14. GUI DU LIEU VE SERVER ---
+' --- 14. GUI DU LIEU VE SERVER (Ho tro ca HTTPS VPS & HTTP LAN) ---
 Dim apiUrls(2), success, lastErr, i
-apiUrls(0) = "http://" & ServerIP & ":" & ServerPort & "/api/assets/sync"
-apiUrls(1) = "http://" & ServerIP & ":" & FallbackPort & "/api/assets/sync"
+apiUrls(0) = ServerUrl & "/api/assets/sync"
+If ServerPort <> "" And LCase(Left(ServerUrl, 8)) <> "https://" Then
+    apiUrls(1) = "http://" & ServerIP & ":" & ServerPort & "/api/assets/sync"
+Else
+    apiUrls(1) = ""
+End If
 success = False
 lastErr = ""
 
@@ -1162,6 +1196,7 @@ Dim retryCount
 For retryCount = 1 To 3
     For i = 0 To 1
         If success Then Exit For
+        If apiUrls(i) <> "" Then
         On Error Resume Next
         Dim xmlHttp
         Set xmlHttp = CreateObject("MSXML2.ServerXMLHTTP.6.0")
@@ -1195,6 +1230,7 @@ For retryCount = 1 To 3
         Err.Clear
         On Error GoTo 0
         Set xmlHttp = Nothing
+        End If
     Next
 
     If success Then Exit For

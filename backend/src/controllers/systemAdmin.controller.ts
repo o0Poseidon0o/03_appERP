@@ -11,6 +11,8 @@ import { pipeline } from 'stream/promises';
 import { promisify } from 'util';
 import prisma from '../config/prisma';
 import { AppError } from '../utils/AppError';
+import { getSystemConfig, saveSystemConfig } from '../services/systemConfig.service';
+import { sendTestSystemEmail } from '../services/emailService';
 
 const execFileAsync = promisify(execFile);
 
@@ -937,7 +939,7 @@ export const restoreDatabaseBackup = async (req: Request, res: Response, next: N
       await restoreSqlFileIntoPg(targetPath, isSqlGz);
     }
 
-    // Đảm bảo 4 bảng Camera luôn tồn tại kể cả khi nạp file sao lưu cũ trước khi tích hợp Camera
+    // Đảm bảo 4 bảng Camera & bảng cấu hình động luôn tồn tại kể cả khi nạp file sao lưu cũ
     for (const tbl of ['camera_devices', 'camera_channels', 'camera_events', 'camera_settings']) {
       await prisma
         .$executeRawUnsafe(
@@ -945,6 +947,11 @@ export const restoreDatabaseBackup = async (req: Request, res: Response, next: N
         )
         .catch(() => {});
     }
+    await prisma
+      .$executeRawUnsafe(
+        `CREATE TABLE IF NOT EXISTS public."system_settings" (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`
+      )
+      .catch(() => {});
 
     res.status(200).json({
       status: 'success',
@@ -966,5 +973,109 @@ export const restoreDatabaseBackup = async (req: Request, res: Response, next: N
     if (tempExtractDir) {
       await fsp.rm(tempExtractDir, { recursive: true, force: true }).catch(() => {});
     }
+  }
+};
+
+// =========================================================================
+// 8. CẤU HÌNH MÁY CHỦ ĐỘNG (LAN / VPS, IP/DOMAIN, BRANDING, SMTP, AGENT KEY)
+// =========================================================================
+export const getDynamicServerConfig = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const cfg = await getSystemConfig(true);
+    const localIps: string[] = [];
+    const nets = os.networkInterfaces();
+    for (const iface of Object.values(nets)) {
+      if (!iface) continue;
+      for (const info of iface) {
+        if (info.family === 'IPv4' && !info.internal) {
+          localIps.push(info.address);
+        }
+      }
+    }
+
+    res.status(200).json({
+      status: 'success',
+      data: {
+        deploymentMode: cfg.deploymentMode,
+        publicUrl: cfg.publicUrl,
+        protocol: cfg.protocol,
+        serverHost: cfg.serverHost,
+        webPort: cfg.webPort,
+        apiPort: cfg.apiPort,
+        companyName: cfg.companyName,
+        appTitle: cfg.appTitle,
+        qrLabelHeader: cfg.qrLabelHeader,
+        companySubtitle: cfg.companySubtitle,
+        agentSecretKey: cfg.agentSecretKey,
+        mailHost: cfg.mailHost,
+        mailPort: cfg.mailPort,
+        mailUser: cfg.mailUser,
+        hasMailPass: Boolean(cfg.mailPass),
+        detectedLocalIps: Array.from(new Set(localIps)),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateDynamicServerConfig = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = req.body || {};
+    const updated = await saveSystemConfig({
+      deploymentMode: body.deploymentMode,
+      publicUrl: body.publicUrl,
+      apiPort: body.apiPort,
+      companyName: body.companyName,
+      appTitle: body.appTitle,
+      qrLabelHeader: body.qrLabelHeader,
+      companySubtitle: body.companySubtitle,
+      agentSecretKey: body.agentSecretKey,
+      mailHost: body.mailHost,
+      mailPort: body.mailPort !== undefined ? Number(body.mailPort) : undefined,
+      mailUser: body.mailUser,
+      mailPass: body.mailPass,
+      clearMailPass: Boolean(body.clearMailPass),
+    });
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Đã lưu cấu hình máy chủ thành công! Hiệu lực ngay cho Bộ cài Agent, Email và Giao diện.',
+      data: {
+        deploymentMode: updated.deploymentMode,
+        publicUrl: updated.publicUrl,
+        protocol: updated.protocol,
+        serverHost: updated.serverHost,
+        webPort: updated.webPort,
+        apiPort: updated.apiPort,
+        companyName: updated.companyName,
+        appTitle: updated.appTitle,
+        qrLabelHeader: updated.qrLabelHeader,
+        companySubtitle: updated.companySubtitle,
+        agentSecretKey: updated.agentSecretKey,
+        mailHost: updated.mailHost,
+        mailPort: updated.mailPort,
+        mailUser: updated.mailUser,
+        hasMailPass: Boolean(updated.mailPass),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const testDynamicEmailConfig = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const toEmail = String(req.body?.toEmail || req.user?.email || '').trim();
+    if (!toEmail || !toEmail.includes('@')) {
+      return next(new AppError('Vui lòng nhập địa chỉ Email nhận thử nghiệm hợp lệ!', 400));
+    }
+    await sendTestSystemEmail(toEmail);
+    res.status(200).json({
+      status: 'success',
+      message: `Đã gửi email thử nghiệm thành công tới ${toEmail}!`,
+    });
+  } catch (error: any) {
+    next(new AppError(`Gửi email thử nghiệm thất bại: ${error?.message || 'Lỗi SMTP'}`, 400));
   }
 };

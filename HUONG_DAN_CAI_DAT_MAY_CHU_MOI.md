@@ -163,6 +163,14 @@ sudo bash scripts/deploy.sh
 
 Tài khoản **SuperAdmin (`ROLE-ADMIN`)** có thể vào menu **Hệ thống → Máy chủ & Sao lưu DB** (`/admin/server`) để theo dõi và thao tác trực tiếp bằng trình duyệt mà không cần SSH:
 
+- **Cấu hình IP / Tên miền VPS, Thương hiệu & Email SMTP ngay trên Web (không cần SSH Ubuntu)**:
+  - Mở tab **Cấu hình IP / VPS & Email** để chuyển chế độ **LAN Nội bộ** / **VPS Thuê ngoài (HTTPS)**, nhập Public IP hoặc tên miền (VD `https://erp.congty.com`), đổi tên công ty, mã bảo mật Agent (`AGENT_SECRET_KEY`) và cài Gmail SMTP kèm nút **Gửi thử nghiệm**. Mọi thay đổi có hiệu lực ngay lập tức cho Bộ cài Agent, Email và Tem QR.
+- **Đổi IP / Tên miền VPS ngay trong lúc chạy Bộ cài Agent 1-Click**:
+  - Khi chạy `cai_dat_tu_dong_windows.bat`, `cai_dat_win7_win8.bat` hoặc `cai_dat_tu_dong_ubuntu.sh` trên máy con, người dùng chỉ cần bấm **Enter** để dùng IP mặc định của máy chủ, **HOẶC gõ trực tiếp IP / Tên miền VPS mới** (VD: `192.168.1.50` hoặc `https://erp.congty.com`).
+  - Cấu hình được lưu bền vững vào `C:\ProgramData\TowaITAM\agent.conf` (Windows) hoặc `/opt/towa-itam/agent.conf` (Ubuntu) nên không bao giờ bị ghi đè khi Agent tự cập nhật.
+- **Lưu ý khi thuê VPS bên ngoài**:
+  - Hệ thống đã bật sẵn chống dò mật khẩu đăng nhập (rate-limit 20 lần / 15 phút), và trong chế độ `VPS / HTTPS` toàn bộ Agent gửi dữ liệu qua cổng Web/HTTPS chuẩn (không cần mở cổng `3000` ra Internet).
+  - Nếu muốn VPS ở ngoài vẫn giám sát được đầu thu Camera Dahua nội bộ tại nhà máy, khuyên dùng **Tailscale / WireGuard VPN** nối từ mạng nội bộ về VPS thay vì mở cổng Camera ra Internet.
 - **Giám sát tài nguyên Ubuntu trực tiếp**: xem ổ cứng còn trống bao nhiêu GB (`%` đã dùng, cảnh báo vàng >=75% / đỏ >=90%), RAM, CPU, dung lượng PostgreSQL (Top 15 bảng lớn nhất), dung lượng `uploads/` và trạng thái dịch vụ **Camera (:8000)** kèm nhật ký chẩn đoán.
 - **Xuất sao lưu 1-Click về máy cá nhân**:
   - `Database nén (.sql.gz)` — nhẹ hơn 5–10 lần, chứa toàn bộ ERP, ITAM & Camera.

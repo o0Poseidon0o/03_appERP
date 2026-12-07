@@ -7,10 +7,30 @@
 #   sudo ./ubuntu_agent.sh   (Khuyên dùng sudo để lấy được Serial BIOS & chi tiết khe RAM)
 # =============================================================================
 
+export SERVER_URL="http://192.168.20.17:90"
 export SERVER_IP="192.168.20.17"
 export SERVER_PORT="3000"
+export WEB_PORT="90"
 export IS_DEV_MODE="false"
 export AGENT_SECRET_KEY="@Towa2026!#Secure_Agent_998811_AbCdEf"
+
+# Doc cau hinh dong tu /opt/towa-itam/agent.conf (hoac ./agent.conf) - khong mat khi auto-update
+for _cf in "/opt/towa-itam/agent.conf" "$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/agent.conf"; do
+    if [ -f "$_cf" ]; then
+        while IFS='=' read -r _k _v; do
+            _k="$(echo "$_k" | tr -d '\r' | xargs)"
+            _v="$(echo "$_v" | tr -d '\r' | xargs)"
+            case "$_k" in
+                SERVER_URL) [ -n "$_v" ] && export SERVER_URL="${_v%/}" ;;
+                SERVER_IP) [ -n "$_v" ] && export SERVER_IP="$_v" ;;
+                API_PORT) export SERVER_PORT="$_v" ;;
+                WEB_PORT) [ -n "$_v" ] && export WEB_PORT="$_v" ;;
+                AGENT_SECRET_KEY) [ -n "$_v" ] && export AGENT_SECRET_KEY="$_v" ;;
+            esac
+        done < "$_cf"
+        break
+    fi
+done
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "[ERROR] May chua cai python3. Vui long chay: sudo apt-get update && sudo apt-get install -y python3"
@@ -33,17 +53,29 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 
+SERVER_URL = os.environ.get("SERVER_URL", "http://192.168.20.17:90").rstrip("/")
 SERVER_IP = os.environ.get("SERVER_IP", "192.168.20.17")
-SERVER_PORT = os.environ.get("SERVER_PORT", "3000")
+SERVER_PORT = os.environ.get("SERVER_PORT", "3000").strip()
+WEB_PORT = os.environ.get("WEB_PORT", "90").strip()
 IS_DEV_MODE = os.environ.get("IS_DEV_MODE", "false").lower() == "true"
 AGENT_SECRET_KEY = os.environ.get("AGENT_SECRET_KEY", "@Towa2026!#Secure_Agent_998811_AbCdEf")
 
-BASE_URL = f"http://127.0.0.1:{SERVER_PORT}" if IS_DEV_MODE else f"http://{SERVER_IP}:{SERVER_PORT}"
-API_URL = f"{BASE_URL}/api/assets/sync"
-CANDIDATE_URLS = [API_URL] if IS_DEV_MODE else [
-    f"http://{SERVER_IP}:{SERVER_PORT}/api/assets/sync",
-    f"http://{SERVER_IP}:90/api/assets/sync"
-]
+if IS_DEV_MODE:
+    BASE_URL = "http://127.0.0.1:3000"
+    CANDIDATE_URLS = [f"{BASE_URL}/api/assets/sync"]
+else:
+    BASE_URL = SERVER_URL or f"http://{SERVER_IP}:{WEB_PORT}"
+    CANDIDATE_URLS = [f"{BASE_URL}/api/assets/sync"]
+    if not BASE_URL.lower().startswith("https://") and SERVER_IP:
+        if SERVER_PORT:
+            u_api = f"http://{SERVER_IP}:{SERVER_PORT}/api/assets/sync"
+            if u_api not in CANDIDATE_URLS:
+                CANDIDATE_URLS.append(u_api)
+        if WEB_PORT:
+            u_web = f"http://{SERVER_IP}:{WEB_PORT}/api/assets/sync"
+            if u_web not in CANDIDATE_URLS:
+                CANDIDATE_URLS.append(u_web)
+API_URL = CANDIDATE_URLS[0]
 
 VENDOR_LOOKUP = {
     "046D": "Logitech", "413C": "Dell", "03F0": "HP", "17EF": "Lenovo",
@@ -475,34 +507,106 @@ for edid_path in glob.glob("/sys/class/drm/card*-*/edid"):
     if read_file(status_path) != "connected":
         continue
     try:
-        with open(edid_path, ���?m��U+��}��p\��71��ɾ*�n�+�&~3s�b�+�ꠢ�D�� d�q}���B�(��Q�Fld}	E#���=�6�C�< `�E�o��fX'$�s���+�Ym��7���L-z�om��Os�����'�����%љ{��`˧�����+B?7�j�	� K���}��'��ɨ�t*�l���5������z~YX��p���9�r���-�5��I*𲅙_��w�p&�h=z(ǿފ�7�ly5O�����Z�W��K	�Eq/�Ux�>�BΝ|�����֫Z����j��:�� ��ms�	�|;1�^Œ#������j�?���Is�'�����������+3U��+kU���{�_8	������äk�\<���K�� ��>���<�������&�����1y	�g���۝���o���o{�'.�D��%%���
-a߹��� ����v����
-�*y�KLjY�p���<?�x	����I'
-�
-[��&e?BwCj>���� ���?f��G�v#�y�f���:���J��)��c��A��
-��XƇ%�R���W 3{'7U��!0�)~*��#�a< �����u`�K�YU��vX��<&�t&�+pw������N�=�{���� �Zuo����p�v�/�j�
-/HƹL���E(��I�������[�
-a����ܿ��0Q�q��uUXMG�8����?�%{̅j���?��޸N��$8�¤�.���PWˉ����e?�i?⪪�U���H+��6��3�|��Y��0'�'k�𚂌O���>+*aˉ����^ꏮ[��U���ww]j_S�C����@��0�_���u��7�*��L��9����Ӆ�	���V]�4!]�~!��+���d<��~��gB*��������aY��]�P�Z�i����-�o��I>p�����c���\'�Bݱ�3��|�����)�������!����'�WZo�sN[~~�S����?�	���焜����U��־&���k��t�uQ1�_�-�5]M����?z/��-��u������)�>az���j�F�����}�x�{)�_��Z�
-�����a�ŉ�UVp�����g��al��6���K�NPBS��t���k��8����⬔�BUTqu�
-��nm�G���*���}��ɥ�a\�IL/>�r_�\q���t/���ޮ�U�m���p��i��6�YW��k߁����/��-���}}���]�CwϾ[����3��?.��E4����_Z�0IW����@e˻�-�~����rN�uc�\Q����
-� �k�r�H�i<]�Xq��A�Mq���{x<�C���*}��w{���]���뛫4_�c&3��P����
-)3���b]~¤�����o�y��i��>P
-tp��v���h:��qT�5�Sо�a�`%c���
-YL����C�L;<Å0����˭�?�������y������G��_�������;-l�sV� QZ���{��~!I���Sh��Z˽L�2�^�L��!�PK���r�l�cXL� p�EB�ig���c=\h����=u�F������������xhV~[ӮH�xݿ����V�'����E��JzhM4|�#o忮�#C<`��w���5[�C���a@��"�Ő��E
-8���jX=�9z|�w�d���
-`�������[M�w�����G�J2�)��R���5=�"�0�̚���
-.sY���M4����5k����ݧ,�I� a<�C7����3c��n���u�=֤⵭\z���r�j����PU~/�Uk
-�6��_����7��ڙ��O �5��;�h-0�Oa7�X�$��##��O{c�uQ¸M��Ď�s�|)�ۥ��O�p[I�d�o�*��.�wƑu�u���� 3�W���1�����]|E��}�Ꮏ����[�����،g8�
-`J�bw��?�aQ�s�ۄ�^2/��VDUՅ&��,��	O�oww�7߁��F��f��
-c��OM?���O/��O����!�6�.�O af��ŝ�Zf԰�jW����W q��H@�_����V��L!o�")��~��r.tN%:�b�Η����X����8��z�a3��_��C�k
-�����_�1��w�5��������p�En��$��������noȕD̴�x[5�5O��5W�]%K�{v۶�xQ@���$:b���ˆ��v����I;���i%��L>�R|����o��7�S���G�==�h��^Q�4���gG���[6�AO���QB.�^U?FMfB� sqw�lg�־M[��L�%fn�<����h(���w��7{������V�*F$b��̾?Z�|��L�y�?��z��{�-W�>B��w��/0� ��5�]�{�X�$�Q�Jw��L&�����xQC*�w����d�	֪��Q��ѿ���*��<u����c�WЅn���ݙ�7 ���g��|=�_q1���w2W�g3��S'�(�ᖷ���L+}�'�����
-௎6��O��1�_��-�Kf�OP���k�}��{���!hh�ܣ�MT��c�k�E�c�����'��[���c���8�օecx��>��Ԉf�s=WN�r0�����S��\��P�����8Y�\=_��b1��#�o�+�����V���ֺ����/Z�nX�^��(HI�=�M>��B��ow�Uy�Ϟ
-j���UU��K6eUUz��[�jX]u��V��W���OxT�+o��?��˭a<�z��%��n�� ��|'=?WzúS��z��:JBnz�-����[�j��Y�xWm��𸻻���Ef���t�D�=_�俶�OL[�Gb�?�o��		������L�1>�_l
->Ŵ��("(ĉ������7�� ��������7���x����H��L#�"^�d��������b����"���Nk��&�:<����3oq<f/S�.�ֱ���x�X�*��(_c�U�'�b��v�1����������\��m��m%b[[m�~6�M=��o�M��W�͋c?�_���̹�>�P�������𦟶������%BAU�4�#�#���]k�w�?�*����Mwr��aBC�Et���E�M���:�����1(���߾?_
-8\��om��AB������)��喟�!L��k��
-a�'��7&�aL<z*/��Ӆ0W������=0�&P�r�/�o5L�w��z��k�s��QGZ����M�����Q_��t`AM�qG�����,�0�[���\(�u6�H�m��b]��<6j�£�d��{m�P����ض-�]�p?�y��������7��<g�lk�����w�I"��Z����a��I��:�����J#Z�7,}��K�+RcG3�Q�gۼ���i��R�M+U�ܘL�#�Z�B@��<������%i���¤����k��f�+ǘ�6��V-Ro���U~mU|�j��$��BkT!MD�Jg��V/:��HRg����\w�]�!ޯp>_ת���/-�&�,��M����ⷽ�J�u��C�|)�������+�~�ߊPP�NP ^��(2}ϻ��A��K�����E7J,�.��Q@ �
-u[� ���R]ļ-��r]�.�T�eS�(�1����
-ٷ��a�y3�����<�.���%)���_�y	%O�k\�t���"�2a3�;�������dRL�Ne�����Æ�`b�,�]�`H��gw���aд��P���M[i���R.e���"}��a}�����NF���4�-�z�<k?}z���X��m�B���w��W��|�ט!��!���n��Dֽ�����*H �o	�7����UxP�֏����֫�(�v>��i�cZ�����www�n	��������J�/m����c;���צ�5�O�w���1��������NL�S�����S0�0�Z�D�UG~ow~f����O	�5黽��{������V��Nx��`z�=A) if len(cols) >= 3 else "Ubuntu"
+        with open(edid_path, "rb") as f:
+            edid = f.read()
+        if len(edid) < 128 or edid[:8] != b'\x00\xff\xff\xff\xff\xff\xff\x00':
+            continue
+        # Manufacturer 3-letter code
+        mfg_word = struct.unpack(">H", edid[8:10])[0]
+        c1 = chr(((mfg_word >> 10) & 0x1F) + 64)
+        c2 = chr(((mfg_word >> 5) & 0x1F) + 64)
+        c3 = chr((mfg_word & 0x1F) + 64)
+        mfg_code = f"{c1}{c2}{c3}"
+
+        width_cm = edid[21]
+        height_cm = edid[22]
+        screen_size = "N/A"
+        if width_cm > 0 and height_cm > 0:
+            diag_inch = round(math.sqrt(width_cm ** 2 + height_cm ** 2) / 2.54, 1)
+            screen_size = f"{diag_inch} inch"
+
+        mon_name = "Generic Monitor"
+        mon_serial = "N/A"
+        for offset in (54, 72, 90, 108):
+            desc = edid[offset:offset + 18]
+            if len(desc) == 18 and desc[0:3] == b'\x00\x00\x00':
+                dtype = desc[3]
+                text = desc[5:18].decode("ascii", errors="ignore").strip()
+                if dtype == 0xFC and text:
+                    mon_name = text
+                elif dtype == 0xFF and text:
+                    mon_serial = text
+
+        monitor_list.append({
+            "Manufacturer": mfg_code,
+            "Model": mon_name,
+            "SerialNumber": mon_serial,
+            "ManufacturedDate": "",
+            "ScreenSize": screen_size
+        })
+    except Exception:
+        pass
+print(" OK")
+
+# 7. Phan mem cai dat (Loc ung dung nguoi dung & server chinh, bo qua 2000 goi lib* he thong)
+print("[7/7] Quet phan mem cai dat...", end="", flush=True)
+software_map = {}
+
+# A. Quet cac goi Snap
+snap_out = run_cmd("snap list")
+if snap_out:
+    for line in snap_out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2:
+            sname, sver = parts[0], parts[1]
+            if sname in ("bare", "core", "core18", "core20", "core22", "core24", "snapd", "gtk-common-themes") or sname.startswith("gnome-"):
+                continue
+            software_map[sname.upper()] = {
+                "Name": sname.replace("-", " ").title(),
+                "Version": sver,
+                "Publisher": parts[3] if len(parts) >= 4 else "Snapcraft"
+            }
+
+# B. Quet cac ung dung Desktop & phan mem chinh tu dpkg
+important_pkgs = {
+    "google-chrome-stable": ("Google Chrome", "Google LLC"),
+    "firefox": ("Mozilla Firefox", "Mozilla"),
+    "code": ("Visual Studio Code", "Microsoft Corporation"),
+    "libreoffice-core": ("LibreOffice", "The Document Foundation"),
+    "thunderbird": ("Mozilla Thunderbird", "Mozilla"),
+    "vlc": ("VLC Media Player", "VideoLAN"),
+    "gimp": ("GIMP Image Editor", "GIMP Team"),
+    "inkscape": ("Inkscape", "Inkscape Project"),
+    "blender": ("Blender", "Blender Foundation"),
+    "remmina": ("Remmina Remote Desktop", "Remmina"),
+    "teamviewer": ("TeamViewer", "TeamViewer"),
+    "anydesk": ("AnyDesk", "AnyDesk Software"),
+    "kesl": ("Kaspersky Endpoint Security", "Kaspersky"),
+    "kesl-gui": ("Kaspersky Endpoint Security", "Kaspersky"),
+    "docker-ce": ("Docker Engine", "Docker Inc."),
+    "docker.io": ("Docker Engine", "Ubuntu"),
+    "nodejs": ("Node.js", "Node.js Foundation"),
+    "git": ("Git", "Software Freedom Conservancy"),
+    "nginx": ("Nginx Web Server", "Nginx"),
+    "apache2": ("Apache HTTP Server", "Apache"),
+    "postgresql": ("PostgreSQL", "PostgreSQL Global Development Group"),
+    "mysql-server": ("MySQL Server", "Oracle"),
+    "redis-server": ("Redis Server", "Redis"),
+    "openssh-server": ("OpenSSH Server", "OpenBSD"),
+    "wireshark": ("Wireshark", "Wireshark Foundation"),
+    "virtualbox": ("Oracle VM VirtualBox", "Oracle"),
+    "qbittorrent": ("qBittorrent", "qBittorrent Project"),
+    "transmission-gtk": ("Transmission BitTorrent", "Transmission Project"),
+    "utorrent": ("uTorrent", "BitTorrent Inc."),
+}
+
+dpkg_out = run_cmd("dpkg-query -W -f='${Package}\\t${Version}\\t${Maintainer}\\n'")
+for line in dpkg_out.splitlines():
+    cols = line.split("\t")
+    if len(cols) < 2:
+        continue
+    pkg, ver = cols[0].strip(), cols[1].strip()
+    maint = cols[2].strip() if len(cols) >= 3 else "Ubuntu"
     if pkg in important_pkgs:
         display_name, pub = important_pkgs[pkg]
         software_map[display_name.upper()] = {

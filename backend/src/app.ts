@@ -36,6 +36,7 @@ import router from './routes/ticket.routes';
 import networkRoutes from './routes/itam/networkRoutes';
 import agentFileRoutes from './routes/itam/agentFile.routes';
 import systemAdminRoutes from './routes/systemAdmin.routes';
+import { getSystemConfig } from './services/systemConfig.service';
 
 
 const app = express();
@@ -73,21 +74,20 @@ app.get('/', (req: Request, res: Response) => {
   res.send(`🚀 ${company} ERP Backend is running!`);
 });
 
-// Public Branding & System Config (giúp đổi Tên công ty / Tiêu đề qua .env mà không cần sửa code)
-app.get('/api/system/branding', (req: Request, res: Response) => {
-  const companyName = (process.env.COMPANY_NAME || 'TOWA').trim();
-  const appTitle = (process.env.APP_TITLE || `${companyName} ERP`).trim();
-  const qrLabelHeader = (process.env.QR_LABEL_HEADER || `${companyName} IT ASSET`).trim();
-  const companySubtitle = (process.env.COMPANY_SUBTITLE || 'Hệ thống Quản trị Doanh nghiệp & Tài sản IT').trim();
+// Public Branding & System Config (đọc động từ DB SuperAdmin -> fallback .env, đổi trực tiếp trên Web không cần sửa .env)
+app.get('/api/system/branding', async (_req: Request, res: Response) => {
+  const cfg = await getSystemConfig();
   res.json({
     status: 'success',
     data: {
-      companyName,
-      appTitle,
-      qrLabelHeader,
-      companySubtitle,
-      webPort: process.env.WEB_PORT || '90',
-      apiPort: process.env.API_PORT || process.env.PORT || '3000',
+      companyName: cfg.companyName,
+      appTitle: cfg.appTitle,
+      qrLabelHeader: cfg.qrLabelHeader,
+      companySubtitle: cfg.companySubtitle,
+      publicUrl: cfg.publicUrl,
+      deploymentMode: cfg.deploymentMode,
+      webPort: cfg.webPort,
+      apiPort: cfg.apiPort,
     },
   });
 });

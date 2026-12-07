@@ -581,3 +581,15 @@ model CameraSettingDoc {
 
   @@map("camera_settings")
 }
+
+// ==========================================
+// 10. CẤU HÌNH HỆ THỐNG ĐỘNG (LAN / VPS / SMTP / BRANDING)
+// ==========================================
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
