@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Card,
   Tabs,
@@ -21,6 +21,7 @@ import {
   Spin,
   Row,
   Col,
+  Segmented,
   App as AntdApp,
 } from 'antd';
 import {
@@ -47,10 +48,17 @@ import {
   DatabaseOutlined,
   GlobalOutlined,
   DesktopOutlined,
+  PlayCircleOutlined,
+  PauseCircleOutlined,
+  AppstoreOutlined,
+  FullscreenOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useHasPermission } from '../../hooks/useHasPermission';
+import CameraLivePlayer, { type StreamRenderMode } from './CameraLivePlayer';
 
 const CAMERA_API_BASE = '/camera-api';
 
@@ -65,8 +73,13 @@ interface StorageInfo {
 interface CameraDevice {
   id: string;
   name: string;
+  brand?: 'dahua' | 'hikvision' | 'rtsp';
   ip: string;
   port: number;
+  rtsp_port?: number;
+  rtsp_preset?: string;
+  rtsp_url?: string;
+  rtsp_sub_url?: string;
   username: string;
   password?: string;
   location: string;
@@ -171,6 +184,23 @@ const CameraManagement: React.FC = () => {
   const [testingEmail, setTestingEmail] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
 
+  // Live View states
+  const [liveGridSize, setLiveGridSize] = useState<1 | 4 | 9 | 16>(4);
+  const [liveDeviceFilter, setLiveDeviceFilter] = useState<string>('all');
+  const [liveQuality, setLiveQuality] = useState<'sub' | 'main'>('sub');
+  const [liveStreamPref, setLiveStreamPref] = useState<'auto' | 'mp4' | 'snapshot'>('auto');
+  const [livePage, setLivePage] = useState<number>(1);
+  const [livePaused, setLivePaused] = useState<boolean>(false);
+  const [liveModalTarget, setLiveModalTarget] = useState<{
+    device: CameraDevice;
+    channel: CameraChannel;
+  } | null>(null);
+  const [go2rtcReady, setGo2rtcReady] = useState<boolean | null>(null);
+  const liveGridContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedBrand = Form.useWatch('brand', deviceForm) || 'dahua';
+  const selectedRtspPreset = Form.useWatch('rtsp_preset', deviceForm) || 'imou';
+
   const authFetch = useCallback(
     async (path: string, options: RequestInit = {}) => {
       const headers: Record<string, string> = {
@@ -266,13 +296,77 @@ const CameraManagement: React.FC = () => {
     return () => clearInterval(timer);
   }, [fetchCoreData]);
 
+  const fetchStreamStatus = useCallback(async () => {
+    try {
+      const res = await authFetch('/stream/status');
+      if (res.ok) {
+        const data = await res.json();
+        setGo2rtcReady(Boolean(data.go2rtc_ready));
+      }
+    } catch {
+      setGo2rtcReady(false);
+    }
+  }, [authFetch]);
+
   useEffect(() => {
     if (activeTab === 'reports') {
       fetchReportAndRetention();
     } else if (activeTab === 'email') {
       fetchEmailConfig();
+    } else if (activeTab === 'live') {
+      fetchStreamStatus();
     }
-  }, [activeTab, fetchReportAndRetention, fetchEmailConfig]);
+  }, [activeTab, fetchReportAndRetention, fetchEmailConfig, fetchStreamStatus]);
+
+  useEffect(() => {
+    if (liveModalTarget) {
+      fetchStreamStatus();
+    }
+  }, [liveModalTarget, fetchStreamStatus]);
+
+  const liveChannelItems = useMemo(() => {
+    const list: Array<{ device: CameraDevice; channel: CameraChannel }> = [];
+    const targetDevices =
+      liveDeviceFilter === 'all'
+        ? devices
+        : devices.filter((d) => d.id === liveDeviceFilter);
+
+    targetDevices.forEach((dev) => {
+      const devChs = channels
+        .filter((c) => c.device_id === dev.id)
+        .sort((a, b) => a.channel_no - b.channel_no);
+
+      const activeChs = devChs.filter(
+        (c) => c.enabled !== false && c.status !== 'unconnected' && c.status !== 'disabled'
+      );
+      const chosen = activeChs.length > 0 ? activeChs : devChs;
+      chosen.forEach((ch) => list.push({ device: dev, channel: ch }));
+    });
+
+    return list;
+  }, [devices, channels, liveDeviceFilter]);
+
+  const totalLivePages = Math.max(1, Math.ceil(liveChannelItems.length / liveGridSize));
+
+  useEffect(() => {
+    if (livePage > totalLivePages) {
+      setLivePage(1);
+    }
+  }, [livePage, totalLivePages]);
+
+  const pagedLiveItems = useMemo(() => {
+    const start = (livePage - 1) * liveGridSize;
+    return liveChannelItems.slice(start, start + liveGridSize);
+  }, [liveChannelItems, livePage, liveGridSize]);
+
+  const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  const resolvedGridStreamMode: StreamRenderMode = useMemo(() => {
+    if (liveStreamPref === 'mp4') return 'mp4';
+    if (liveStreamPref === 'snapshot') return 'snapshot';
+    // Auto mode: fMP4 30fps cho lưới 1 & 4 (hoặc mọi lưới trên HTTPS/HTTP2); Snapshot 2s cho lưới 9 & 16 trên HTTP LAN để tránh giới hạn 6 kết nối/origin của trình duyệt
+    if (liveGridSize <= 4 || isHttps) return 'mp4';
+    return 'snapshot';
+  }, [liveStreamPref, liveGridSize, isHttps]);
 
   // --- FORMATTERS ---
   const formatDateTime = (dt?: string | null) => {
@@ -379,7 +473,12 @@ const CameraManagement: React.FC = () => {
     setTestConnResult(null);
     deviceForm.resetFields();
     deviceForm.setFieldsValue({
+      brand: 'dahua',
       port: 80,
+      rtsp_port: 554,
+      rtsp_preset: 'imou',
+      rtsp_url: '',
+      rtsp_sub_url: '',
       username: 'admin',
       location: 'Nội bộ (LAN)',
       channel_count: 8,
@@ -394,8 +493,13 @@ const CameraManagement: React.FC = () => {
     setTestConnResult(null);
     deviceForm.setFieldsValue({
       name: dev.name,
+      brand: dev.brand || 'dahua',
       ip: dev.ip,
       port: dev.port || 80,
+      rtsp_port: dev.rtsp_port || 554,
+      rtsp_preset: dev.rtsp_preset || 'imou',
+      rtsp_url: dev.rtsp_url || '',
+      rtsp_sub_url: dev.rtsp_sub_url || '',
       username: dev.username || 'admin',
       password: dev.password || '',
       location: dev.location || 'Nội bộ (LAN)',
@@ -411,7 +515,7 @@ const CameraManagement: React.FC = () => {
     try {
       const vals = deviceForm.getFieldsValue();
       if (!vals.ip && !vals.is_mock) {
-        message.warning(tr('Vui lòng nhập địa chỉ IP đầu thu trước!', 'Please enter NVR IP address first!', '先にNVRのIPアドレスを入力してください'));
+        message.warning(tr('Vui lòng nhập địa chỉ IP thiết bị trước!', 'Please enter device IP address first!', '先にIPアドレスを入力してください'));
         return;
       }
       setTestingConn(true);
@@ -420,8 +524,12 @@ const CameraManagement: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          brand: vals.brand || 'dahua',
           ip: vals.ip || '127.0.0.1',
           port: Number(vals.port) || 80,
+          rtsp_port: Number(vals.rtsp_port) || 554,
+          rtsp_preset: vals.rtsp_preset || 'imou',
+          rtsp_url: vals.rtsp_url || undefined,
           username: vals.username || 'admin',
           password: vals.password || '',
           is_mock: Boolean(vals.is_mock),
@@ -463,8 +571,13 @@ const CameraManagement: React.FC = () => {
       setSavingDevice(true);
       const payload = {
         ...vals,
+        brand: vals.brand || 'dahua',
         port: Number(vals.port) || 80,
-        channel_count: Number(vals.channel_count) || 0,
+        rtsp_port: Number(vals.rtsp_port) || 554,
+        channel_count:
+          vals.brand === 'rtsp'
+            ? Math.max(1, Number(vals.channel_count) || 1)
+            : Number(vals.channel_count) || 0,
       };
       const url = editingDevice ? `/devices/${editingDevice.id}` : '/devices';
       const method = editingDevice ? 'PUT' : 'POST';
@@ -699,6 +812,17 @@ const CameraManagement: React.FC = () => {
   };
 
   // --- STATUS TAG HELPERS ---
+  const renderBrandTag = (brand?: string) => {
+    const b = (brand || 'dahua').toLowerCase();
+    if (b === 'hikvision') {
+      return <Tag color="volcano" className="font-semibold m-0">Hikvision / HiLook</Tag>;
+    }
+    if (b === 'rtsp') {
+      return <Tag color="geekblue" className="font-semibold m-0">IP Camera (RTSP)</Tag>;
+    }
+    return <Tag color="blue" className="font-semibold m-0">Dahua / KBVision</Tag>;
+  };
+
   const renderDeviceStatusTag = (status: string) => {
     if (status === 'online')
       return <Tag color="success" icon={<CheckCircleOutlined />}>{tr('Trực tuyến', 'Online', 'オンライン')}</Tag>;
@@ -780,13 +904,17 @@ const CameraManagement: React.FC = () => {
           </div>
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-800 m-0">
-              {tr('Giám sát Camera & Đầu thu NVR (Dahua)', 'Camera & NVR Monitoring (Dahua)', 'カメラ・NVR監視システム (Dahua)')}
+              {tr(
+                'Giám sát & Xem trực tiếp Camera Đa hãng',
+                'Multi-Brand Camera Monitoring & Live View',
+                'マルチブランド カメラ監視・ライブ映像システム'
+              )}
             </h2>
             <div className="text-xs text-slate-500 mt-0.5">
               {tr(
-                'Giám sát trực tiếp LAN / VPN • Cảnh báo mất tín hiệu & lỗi ổ cứng HDD • Xuất báo cáo Camera Hải Quan 31 ngày',
-                'Real-time LAN / VPN monitoring • Video loss & HDD alerts • 31-day Customs Compliance Excel export',
-                'LAN/VPNリアルタイム監視・映像消失/HDD異常アラート・31日間税関検査Excel出力'
+                'Hỗ trợ Dahua / KBVision • Hikvision / HiLook • Camera IP RTSP (Imou, Ezviz, Tapo, Uniview) • Xem Live trên web & Xuất báo cáo Hải Quan 31 ngày',
+                'Supports Dahua / KBVision • Hikvision / HiLook • RTSP IP Cameras (Imou, Ezviz, Tapo, Uniview) • Built-in Live View & 31-day Customs Excel',
+                'Dahua/KBVision・Hikvision/HiLook・RTSPカメラ対応・Webライブ視聴・31日間税関検査Excel出力'
               )}
             </div>
           </div>
@@ -807,7 +935,7 @@ const CameraManagement: React.FC = () => {
           </Button>
           {canManage && (
             <Button type="primary" icon={<PlusOutlined />} onClick={openAddDevice}>
-              {tr('Thêm Đầu thu NVR', 'Add NVR Device', 'NVRを追加')}
+              {tr('Thêm Đầu thu / Camera', 'Add NVR / Camera', 'NVR・カメラ追加')}
             </Button>
           )}
         </Space>
@@ -940,13 +1068,14 @@ const CameraManagement: React.FC = () => {
                               <div className="space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-bold text-base text-slate-800">{dev.name}</span>
+                                  {renderBrandTag(dev.brand)}
                                   {renderDeviceStatusTag(dev.status)}
                                   {renderStorageTag(dev)}
                                   {dev.is_mock && <Tag color="purple">MOCK</Tag>}
                                 </div>
                                 <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
                                   <span className="font-mono">
-                                    IP: <b>{dev.ip}:{dev.port}</b>
+                                    IP: <b>{dev.ip}:{dev.port}</b> (RTSP: {dev.rtsp_port || 554})
                                   </span>
                                   <span>{tr('Vị trí', 'Location', '設置場所')}: {dev.location}</span>
                                   {dev.serial_no && <span className="font-mono">S/N: {dev.serial_no}</span>}
@@ -959,33 +1088,53 @@ const CameraManagement: React.FC = () => {
                                 </div>
                               </div>
 
-                              {canManage && (
-                                <Space wrap size="small">
-                                  <Tooltip title={tr('Kiểm tra ổ cứng HDD đầu thu', 'Check NVR HDD health', 'NVR HDD診断')}>
-                                    <Button size="small" icon={<HddOutlined />} onClick={() => handleCheckStorage(dev)} />
-                                  </Tooltip>
-                                  <Tooltip title={tr('Đồng bộ tên & danh sách kênh từ đầu thu Dahua', 'Sync channels from Dahua NVR', 'Dahuaからチャンネル同期')}>
-                                    <Button size="small" icon={<SyncOutlined />} onClick={() => handleSyncChannels(dev)} />
-                                  </Tooltip>
-                                  <Tooltip title={tr('Bật/Tắt chế độ Bảo trì đầu thu', 'Toggle NVR Maintenance Mode', 'NVR保守モード切替')}>
-                                    <Button
-                                      size="small"
-                                      type={dev.status === 'maintenance' ? 'primary' : 'default'}
-                                      icon={<ToolOutlined />}
-                                      onClick={() => handleToggleDeviceMaintenance(dev)}
-                                    />
-                                  </Tooltip>
-                                  <Tooltip title={tr('Chỉnh sửa đầu thu', 'Edit NVR', 'NVRを編集')}>
-                                    <Button size="small" icon={<EditOutlined />} onClick={() => openEditDevice(dev)} />
-                                  </Tooltip>
-                                  <Popconfirm
-                                    title={tr(`Xóa đầu thu "${dev.name}" và toàn bộ kênh/lịch sử liên quan?`, `Delete NVR "${dev.name}" and its channels/events?`, `NVR「${dev.name}」と関連データを削除しますか？`)}
-                                    onConfirm={() => handleDeleteDevice(dev)}
+                              <Space wrap size="small">
+                                <Tooltip title={tr('Mở lưới Xem trực tiếp tất cả kênh của thiết bị này', 'Open Live View grid for this device', 'この機器のライブ映像一覧を開く')}>
+                                  <Button
+                                    size="small"
+                                    type="primary"
+                                    ghost
+                                    icon={<PlayCircleOutlined />}
+                                    onClick={() => {
+                                      setLiveDeviceFilter(dev.id);
+                                      setLivePage(1);
+                                      setLivePaused(false);
+                                      setActiveTab('live');
+                                    }}
                                   >
-                                    <Button size="small" danger icon={<DeleteOutlined />} />
-                                  </Popconfirm>
-                                </Space>
-                              )}
+                                    {tr('Xem live', 'Live View', 'ライブ')}
+                                  </Button>
+                                </Tooltip>
+                                {canManage && (
+                                  <>
+                                    {dev.brand !== 'rtsp' && (
+                                      <Tooltip title={tr('Kiểm tra ổ cứng HDD đầu thu', 'Check NVR HDD health', 'NVR HDD診断')}>
+                                        <Button size="small" icon={<HddOutlined />} onClick={() => handleCheckStorage(dev)} />
+                                      </Tooltip>
+                                    )}
+                                    <Tooltip title={tr('Đồng bộ tên & danh sách kênh từ thiết bị', 'Sync channels from device', '機器からチャンネル同期')}>
+                                      <Button size="small" icon={<SyncOutlined />} onClick={() => handleSyncChannels(dev)} />
+                                    </Tooltip>
+                                    <Tooltip title={tr('Bật/Tắt chế độ Bảo trì đầu thu', 'Toggle NVR Maintenance Mode', 'NVR保守モード切替')}>
+                                      <Button
+                                        size="small"
+                                        type={dev.status === 'maintenance' ? 'primary' : 'default'}
+                                        icon={<ToolOutlined />}
+                                        onClick={() => handleToggleDeviceMaintenance(dev)}
+                                      />
+                                    </Tooltip>
+                                    <Tooltip title={tr('Chỉnh sửa thiết bị', 'Edit device', '機器を編集')}>
+                                      <Button size="small" icon={<EditOutlined />} onClick={() => openEditDevice(dev)} />
+                                    </Tooltip>
+                                    <Popconfirm
+                                      title={tr(`Xóa thiết bị "${dev.name}" và toàn bộ kênh/lịch sử liên quan?`, `Delete device "${dev.name}" and its channels/events?`, `機器「${dev.name}」と関連データを削除しますか？`)}
+                                      onConfirm={() => handleDeleteDevice(dev)}
+                                    >
+                                      <Button size="small" danger icon={<DeleteOutlined />} />
+                                    </Popconfirm>
+                                  </>
+                                )}
+                              </Space>
                             </div>
 
                             {/* Channels Grid */}
@@ -1025,45 +1174,57 @@ const CameraManagement: React.FC = () => {
                                         {renderChannelStatusBadge(ch)}
                                       </div>
 
-                                      {canManage && (
-                                        <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100">
-                                          <Tooltip title={tr('Sửa tên / S/N / Khu vực', 'Edit name / S/N / Zone', '名称・S/N・エリア編集')}>
-                                            <Button
-                                              size="small"
-                                              type="text"
-                                              icon={<EditOutlined />}
-                                              onClick={() => openEditChannel(ch)}
-                                            />
-                                          </Tooltip>
-                                          <Tooltip title={tr('Bật/Tắt Bảo trì', 'Toggle Maintenance', '保守モード切替')}>
-                                            <Button
-                                              size="small"
-                                              type="text"
-                                              className={isMaint ? 'text-amber-600' : ''}
-                                              icon={<ToolOutlined />}
-                                              onClick={() => handleToggleChannelMaintenance(ch)}
-                                            />
-                                          </Tooltip>
-                                          <Tooltip title={tr('Bật/Tắt giám sát kênh này', 'Enable/Disable monitoring', '監視オン/オフ')}>
-                                            <Button
-                                              size="small"
-                                              type="text"
-                                              icon={<PoweroffOutlined />}
-                                              onClick={() => handleToggleChannelEnable(ch)}
-                                            />
-                                          </Tooltip>
-                                          {dev.is_mock && (
-                                            <Tooltip title={tr('Giả lập mất / phục hồi tín hiệu', 'Simulate loss / recovery', '障害シミュレーション')}>
+                                      <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100">
+                                        <Button
+                                          size="small"
+                                          type="link"
+                                          className="px-1.5 h-6 text-xs font-semibold text-indigo-600 hover:!text-indigo-500"
+                                          icon={<PlayCircleOutlined />}
+                                          onClick={() => setLiveModalTarget({ device: dev, channel: ch })}
+                                        >
+                                          {tr('Xem live', 'Live', 'ライブ')}
+                                        </Button>
+
+                                        {canManage && (
+                                          <div className="flex items-center gap-0.5">
+                                            <Tooltip title={tr('Sửa tên / S/N / Khu vực', 'Edit name / S/N / Zone', '名称・S/N・エリア編集')}>
                                               <Button
                                                 size="small"
                                                 type="text"
-                                                icon={<ExperimentOutlined />}
-                                                onClick={() => handleToggleSimulation(ch)}
+                                                icon={<EditOutlined />}
+                                                onClick={() => openEditChannel(ch)}
                                               />
                                             </Tooltip>
-                                          )}
-                                        </div>
-                                      )}
+                                            <Tooltip title={tr('Bật/Tắt Bảo trì', 'Toggle Maintenance', '保守モード切替')}>
+                                              <Button
+                                                size="small"
+                                                type="text"
+                                                className={isMaint ? 'text-amber-600' : ''}
+                                                icon={<ToolOutlined />}
+                                                onClick={() => handleToggleChannelMaintenance(ch)}
+                                              />
+                                            </Tooltip>
+                                            <Tooltip title={tr('Bật/Tắt giám sát kênh này', 'Enable/Disable monitoring', '監視オン/オフ')}>
+                                              <Button
+                                                size="small"
+                                                type="text"
+                                                icon={<PoweroffOutlined />}
+                                                onClick={() => handleToggleChannelEnable(ch)}
+                                              />
+                                            </Tooltip>
+                                            {dev.is_mock && (
+                                              <Tooltip title={tr('Giả lập mất / phục hồi tín hiệu', 'Simulate loss / recovery', '障害シミュレーション')}>
+                                                <Button
+                                                  size="small"
+                                                  type="text"
+                                                  icon={<ExperimentOutlined />}
+                                                  onClick={() => handleToggleSimulation(ch)}
+                                                />
+                                              </Tooltip>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   );
                                 })}
@@ -1072,6 +1233,203 @@ const CameraManagement: React.FC = () => {
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: 'live',
+              label: (
+                <span>
+                  <PlayCircleOutlined /> {tr('Xem trực tiếp (Live View)', 'Live View', 'ライブ映像')}
+                </span>
+              ),
+              children: (
+                <div className="space-y-3">
+                  {/* Live View Toolbar */}
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                    <Space wrap size="small">
+                      <Select
+                        value={liveDeviceFilter}
+                        onChange={(val) => {
+                          setLiveDeviceFilter(val);
+                          setLivePage(1);
+                        }}
+                        style={{ minWidth: 200 }}
+                        options={[
+                          {
+                            value: 'all',
+                            label: tr(
+                              `Tất cả thiết bị (${liveChannelItems.length} kênh)`,
+                              `All Devices (${liveChannelItems.length} ch)`,
+                              `全機器 (${liveChannelItems.length} ch)`
+                            ),
+                          },
+                          ...devices.map((d) => ({
+                            value: d.id,
+                            label: `${d.name} (${(d.brand || 'dahua').toUpperCase()})`,
+                          })),
+                        ]}
+                      />
+
+                      <Segmented
+                        value={liveGridSize}
+                        onChange={(v) => {
+                          setLiveGridSize(v as 1 | 4 | 9 | 16);
+                          setLivePage(1);
+                        }}
+                        options={[
+                          { label: '1×1', value: 1 },
+                          { label: '2×2 (4)', value: 4 },
+                          { label: '3×3 (9)', value: 9 },
+                          { label: '4×4 (16)', value: 16 },
+                        ]}
+                      />
+
+                      <Segmented
+                        value={liveQuality}
+                        onChange={(v) => setLiveQuality(v as 'sub' | 'main')}
+                        options={[
+                          { label: tr('SD (Nhẹ)', 'SD (Light)', 'SD'), value: 'sub' },
+                          { label: tr('HD (Nét)', 'HD (Clear)', 'HD'), value: 'main' },
+                        ]}
+                      />
+
+                      <Select
+                        value={liveStreamPref}
+                        onChange={(v) => setLiveStreamPref(v)}
+                        style={{ width: 155 }}
+                        options={[
+                          { value: 'auto', label: tr('Chế độ: Tự động', 'Mode: Auto', 'モード: 自動') },
+                          { value: 'mp4', label: tr('Video mượt fMP4', 'Smooth fMP4', 'fMP4動画') },
+                          { value: 'snapshot', label: tr('Ảnh nhanh (2s)', 'Fast Snapshot', '静止画(2秒)') },
+                        ]}
+                      />
+                    </Space>
+
+                    <Space wrap size="small">
+                      <Button
+                        size="small"
+                        icon={livePaused ? <PlayCircleOutlined /> : <PauseCircleOutlined />}
+                        type={livePaused ? 'primary' : 'default'}
+                        onClick={() => setLivePaused((p) => !p)}
+                      >
+                        {livePaused
+                          ? tr('Phát lại', 'Resume', '再開')
+                          : tr('Tạm dừng tất cả', 'Pause All', '一時停止')}
+                      </Button>
+
+                      <Button
+                        size="small"
+                        icon={<FullscreenOutlined />}
+                        onClick={() => {
+                          const el = liveGridContainerRef.current;
+                          if (el && el.requestFullscreen) {
+                            el.requestFullscreen().catch(() => {});
+                          }
+                        }}
+                      >
+                        {tr('Toàn màn hình', 'Fullscreen Wall', '全画面')}
+                      </Button>
+
+                      {totalLivePages > 1 && (
+                        <Space size={4}>
+                          <Button
+                            size="small"
+                            icon={<LeftOutlined />}
+                            disabled={livePage <= 1}
+                            onClick={() => setLivePage((p) => Math.max(1, p - 1))}
+                          />
+                          <span className="text-xs font-semibold text-slate-600 px-1">
+                            {tr('Trang', 'Page', 'ページ')} {livePage}/{totalLivePages}
+                          </span>
+                          <Button
+                            size="small"
+                            icon={<RightOutlined />}
+                            disabled={livePage >= totalLivePages}
+                            onClick={() => setLivePage((p) => Math.min(totalLivePages, p + 1))}
+                          />
+                        </Space>
+                      )}
+                    </Space>
+                  </div>
+
+                  {go2rtcReady === false && devices.some((d) => !d.is_mock) && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message={tr(
+                        'Bộ phát video trực tiếp (go2rtc) chưa sẵn sàng trong container erp_backend',
+                        'Live streaming engine (go2rtc) is not running inside erp_backend',
+                        'ライブ映像エンジン（go2rtc）が起動していません'
+                      )}
+                      description={tr(
+                        'Vui lòng cập nhật lại máy chủ bằng lệnh "git pull && sudo bash scripts/deploy.sh" để kích hoạt trình phát video trực tiếp.',
+                        'Rebuild backend container with "git pull && sudo bash scripts/deploy.sh" to enable live video streaming.',
+                        'サーバーで「git pull && sudo bash scripts/deploy.sh」を実行して再ビルドしてください。'
+                      )}
+                    />
+                  )}
+
+                  {!isHttps && liveGridSize >= 9 && liveStreamPref === 'auto' && liveChannelItems.length > 0 && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={tr(
+                        `Lưới ${liveGridSize} kênh trên mạng LAN (HTTP) đang dùng chế độ Ảnh nhanh 2 giây/khung để chống nghẽn trình duyệt — bấm nút "▶ Video" hoặc "⤢" trên bất kỳ mắt cam nào để xem video mượt 30fps!`,
+                        `${liveGridSize}-tile grid over HTTP LAN uses 2s Fast Snapshot to avoid browser socket limits — click "▶ Live" or expand on any tile for full 30fps video!`,
+                        `HTTP環境での${liveGridSize}分割表示はブラウザ接続制限回避のため2秒更新モードを使用します。各カメラの拡大ボタンで滑らかな動画再生が可能です。`
+                      )}
+                    />
+                  )}
+
+                  {liveChannelItems.length === 0 ? (
+                    <Empty
+                      description={tr(
+                        'Chưa có mắt Camera nào để xem trực tiếp. Hãy thêm đầu thu/camera hoặc bấm "Quét ngay" ở tab Giám sát.',
+                        'No camera channels available for Live View yet.',
+                        'ライブ視聴可能なカメラチャンネルがありません。'
+                      )}
+                    />
+                  ) : livePaused ? (
+                    <div className="py-16 text-center rounded-xl bg-slate-900 text-slate-300 space-y-3">
+                      <AppstoreOutlined className="text-4xl text-slate-500" />
+                      <div className="text-sm font-medium">
+                        {tr('Đã tạm dừng toàn bộ luồng Live View để tiết kiệm băng thông', 'All Live View streams paused', 'すべてのライブストリームを一時停止中')}
+                      </div>
+                      <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => setLivePaused(false)}>
+                        {tr('Tiếp tục phát trực tiếp', 'Resume Live View', 'ライブ再生を再開')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <div
+                      ref={liveGridContainerRef}
+                      className={`p-2 rounded-xl bg-slate-950 grid gap-2 ${
+                        liveGridSize === 1
+                          ? 'grid-cols-1 max-w-5xl mx-auto'
+                          : liveGridSize === 4
+                            ? 'grid-cols-1 md:grid-cols-2'
+                            : liveGridSize === 9
+                              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                      }`}
+                    >
+                      {activeTab === 'live' &&
+                        pagedLiveItems.map(({ device, channel }) => (
+                          <CameraLivePlayer
+                            key={`${device.id}-${channel.channel_no}`}
+                            device={device}
+                            channel={channel}
+                            token={token}
+                            defaultQuality={liveQuality}
+                            defaultMode={resolvedGridStreamMode}
+                            snapshotIntervalMs={liveGridSize >= 16 ? 2500 : 2000}
+                            compact={liveGridSize >= 9}
+                            onOpenFocusModal={() => setLiveModalTarget({ device, channel })}
+                            tr={tr}
+                          />
+                        ))}
                     </div>
                   )}
                 </div>
@@ -1470,30 +1828,80 @@ const CameraManagement: React.FC = () => {
         />
       </Card>
 
-      {/* MODAL ADD / EDIT NVR DEVICE */}
+      {/* MODAL ADD / EDIT NVR / IP CAMERA DEVICE */}
       <Modal
         title={
           editingDevice
-            ? tr(`Chỉnh sửa Đầu thu: ${editingDevice.name}`, `Edit NVR: ${editingDevice.name}`, `NVR編集: ${editingDevice.name}`)
-            : tr('Thêm Đầu thu NVR / DVR Dahua', 'Add Dahua NVR / DVR Device', 'Dahua NVR / DVRを追加')
+            ? tr(`Chỉnh sửa Thiết bị: ${editingDevice.name}`, `Edit Device: ${editingDevice.name}`, `機器編集: ${editingDevice.name}`)
+            : tr('Thêm Đầu thu NVR / Camera IP', 'Add NVR / IP Camera Device', 'NVR・IPカメラを追加')
         }
         open={deviceModalOpen}
         onCancel={() => setDeviceModalOpen(false)}
         onOk={handleSubmitDevice}
         confirmLoading={savingDevice}
-        okText={tr('Lưu đầu thu', 'Save NVR', '保存')}
+        okText={tr('Lưu thiết bị', 'Save Device', '保存')}
         cancelText={tr('Hủy', 'Cancel', 'キャンセル')}
-        width={620}
+        width={680}
       >
         <Form form={deviceForm} layout="vertical" className="mt-3">
+          <Form.Item
+            name="brand"
+            label={tr('Hãng thiết bị / Giao thức kết nối', 'Device Brand / Protocol', 'メーカー・接続方式')}
+          >
+            <Select
+              onChange={(val) => {
+                setTestConnResult(null);
+                if (!editingDevice) {
+                  if (val === 'rtsp') {
+                    deviceForm.setFieldValue('channel_count', 1);
+                  } else if (deviceForm.getFieldValue('channel_count') === 1) {
+                    deviceForm.setFieldValue('channel_count', 8);
+                  }
+                }
+              }}
+              options={[
+                {
+                  value: 'dahua',
+                  label: tr(
+                    'Dahua / KBVision — Đầu thu NVR/DVR & Camera IP (Giám sát + HDD + Live View)',
+                    'Dahua / KBVision — NVR/DVR & IP Cam (Monitoring + HDD + Live View)',
+                    'Dahua / KBVision — NVR/DVR・IPカメラ（監視・HDD・ライブ対応）'
+                  ),
+                },
+                {
+                  value: 'hikvision',
+                  label: tr(
+                    'Hikvision / HiLook — Đầu thu NVR/DVR & Camera IP (ISAPI + HDD + Live View)',
+                    'Hikvision / HiLook — NVR/DVR & IP Cam (ISAPI + HDD + Live View)',
+                    'Hikvision / HiLook — NVR/DVR・IPカメラ（ISAPI・HDD・ライブ対応）'
+                  ),
+                },
+                {
+                  value: 'rtsp',
+                  label: tr(
+                    'Camera IP khác — Imou, Ezviz, Tapo, Uniview, Tiandy (RTSP / ONVIF)',
+                    'Other IP Cameras — Imou, Ezviz, Tapo, Uniview, Tiandy (RTSP / ONVIF)',
+                    'その他IPカメラ — Imou・Ezviz・Tapo・Uniview (RTSP / ONVIF)'
+                  ),
+                },
+              ]}
+            />
+          </Form.Item>
+
           <Row gutter={12}>
             <Col xs={24} sm={14}>
               <Form.Item
                 name="name"
-                label={tr('Tên đầu thu NVR', 'NVR Name', 'NVR名称')}
-                rules={[{ required: true, message: tr('Nhập tên đầu thu', 'Required', '必須') }]}
+                label={tr('Tên đầu thu / Camera', 'Device Name', '機器名称')}
+                rules={[{ required: true, message: tr('Nhập tên thiết bị', 'Required', '必須') }]}
               >
-                <Input placeholder={tr('VD: NVR 01 - Kho Tổng', 'e.g. NVR 01 - Main Warehouse', '例: NVR 01 - 本社倉庫')} />
+                <Input
+                  placeholder={
+                    selectedBrand === 'rtsp'
+                      ? tr('VD: Camera Imou - Cổng Văn Phòng', 'e.g. Imou Cam - Office Gate', '例: Imouカメラ - 玄関')
+                      : tr('VD: NVR 01 - Kho Tổng', 'e.g. NVR 01 - Main Warehouse', '例: NVR 01 - 本社倉庫')
+                  }
+                />
               </Form.Item>
             </Col>
             <Col xs={24} sm={10}>
@@ -1509,44 +1917,130 @@ const CameraManagement: React.FC = () => {
           </Row>
 
           <Row gutter={12}>
-            <Col xs={16} sm={12}>
+            <Col xs={24} sm={9}>
               <Form.Item
                 name="ip"
-                label={tr('Địa chỉ IP', 'IP Address', 'IPアドレス')}
+                label={tr('Địa chỉ IP / Tên miền DDNS', 'IP Address / DDNS Host', 'IPアドレス / DDNS')}
                 rules={[{ required: true, message: tr('Nhập địa chỉ IP', 'Required', '必須') }]}
               >
                 <Input placeholder="192.168.1.100" />
               </Form.Item>
             </Col>
-            <Col xs={8} sm={6}>
-              <Form.Item name="port" label={tr('Cổng HTTP', 'HTTP Port', 'HTTPポート')}>
+            <Col xs={8} sm={5}>
+              <Form.Item name="port" label={tr('Cổng HTTP', 'HTTP Port', 'HTTP')}>
                 <InputNumber min={1} max={65535} className="w-full" />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={6}>
+            <Col xs={8} sm={5}>
+              <Form.Item
+                name="rtsp_port"
+                label={tr('Cổng RTSP', 'RTSP Port', 'RTSP')}
+                tooltip={tr('Cổng phát video trực tiếp (mặc định 554)', 'Video streaming port (default 554)', 'ライブ映像ポート（通常554）')}
+              >
+                <InputNumber min={1} max={65535} className="w-full" />
+              </Form.Item>
+            </Col>
+            <Col xs={8} sm={5}>
               <Form.Item
                 name="channel_count"
-                label={tr('Số kênh (0=tự dò)', 'Channels (0=auto)', 'CH数 (0=自動)')}
+                label={
+                  selectedBrand === 'rtsp'
+                    ? tr('Số kênh', 'Channels', 'CH数')
+                    : tr('Kênh (0=tự dò)', 'CH (0=auto)', 'CH (0=自動)')
+                }
               >
-                <InputNumber min={0} max={128} className="w-full" />
+                <InputNumber min={selectedBrand === 'rtsp' ? 1 : 0} max={128} className="w-full" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={12}>
             <Col xs={12}>
-              <Form.Item name="username" label={tr('Tài khoản đầu thu', 'NVR Username', 'ログインID')}>
+              <Form.Item name="username" label={tr('Tài khoản thiết bị', 'Username', 'ログインID')}>
                 <Input placeholder="admin" />
               </Form.Item>
             </Col>
             <Col xs={12}>
-              <Form.Item name="password" label={tr('Mật khẩu đầu thu', 'NVR Password', 'パスワード')}>
+              <Form.Item
+                name="password"
+                label={
+                  selectedBrand === 'rtsp' && selectedRtspPreset === 'ezviz'
+                    ? tr('Mật khẩu (Verification Code dưới đáy cam)', 'Password (Device Verification Code)', 'パスワード（認証コード）')
+                    : selectedBrand === 'rtsp' && selectedRtspPreset === 'imou'
+                      ? tr('Mật khẩu (Safety Code dưới đáy cam)', 'Password (Safety Code)', 'パスワード（セーフティコード）')
+                      : tr('Mật khẩu thiết bị', 'Password', 'パスワード')
+                }
+              >
                 <Input.Password placeholder="••••••••" />
               </Form.Item>
             </Col>
           </Row>
 
-          <Form.Item name="serial_no" label={tr('Số Serial đầu thu (in lên biểu mẫu Hải Quan)', 'NVR Serial Number (for Customs Excel)', 'NVRシリアル番号（税関帳票用）')}>
+          {selectedBrand === 'rtsp' && (
+            <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 mb-3 space-y-2">
+              <Form.Item
+                name="rtsp_preset"
+                label={tr('Mẫu đường dẫn RTSP nhanh theo hãng', 'Quick RTSP Brand Preset', 'RTSPテンプレート')}
+                className="mb-2"
+              >
+                <Select
+                  options={[
+                    { value: 'imou', label: 'Imou (Dahua Cloud) — /cam/realmonitor?channel=1&subtype=...' },
+                    { value: 'ezviz', label: 'Ezviz (Hikvision Cloud) — /h264/ch1/main|sub/av_stream' },
+                    { value: 'tapo', label: 'TP-Link Tapo — /stream1 (HD) & /stream2 (SD)' },
+                    { value: 'uniview', label: 'Uniview (UNV) — /unicast/c1/s0/live' },
+                    {
+                      value: 'custom',
+                      label: tr('Tùy chỉnh link RTSP thủ công (Tiandy / ONVIF / Hãng khác)', 'Custom RTSP URL (ONVIF / Other)', 'カスタムRTSP URL'),
+                    },
+                  ]}
+                />
+              </Form.Item>
+
+              {selectedRtspPreset === 'custom' && (
+                <Row gutter={12}>
+                  <Col xs={24} sm={12}>
+                    <Form.Item
+                      name="rtsp_url"
+                      label={tr('Link RTSP Chính (HD)', 'Main Stream RTSP URL (HD)', 'メインRTSP URL (HD)')}
+                      className="mb-1"
+                    >
+                      <Input placeholder="rtsp://{user}:{pass}@{ip}:{rtsp_port}/stream1" />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item
+                      name="rtsp_sub_url"
+                      label={tr('Link RTSP Phụ (SD - tùy chọn)', 'Sub Stream RTSP URL (SD)', 'サブRTSP URL (SD)')}
+                      className="mb-1"
+                    >
+                      <Input placeholder="rtsp://{user}:{pass}@{ip}:{rtsp_port}/stream2" />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              )}
+
+              <div className="text-[11px] text-indigo-700">
+                {tr(
+                  '💡 Mẹo: Với camera WiFi (Ezviz/Imou/Tapo), hãy mở ứng dụng hãng → bật RTSP/LAN Live View và đặt IP tĩnh (DHCP Reservation) trên Router để không bị đổi IP.',
+                  '💡 Tip: For WiFi cameras (Ezviz/Imou/Tapo), enable LAN RTSP in the vendor app and reserve a static IP on your router.',
+                  '💡 ヒント：WiFiカメラはメーカーアプリでRTSPを有効にし、ルーターで固定IPを割り当ててください。'
+                )}
+              </div>
+            </div>
+          )}
+
+          {selectedBrand === 'hikvision' && (
+            <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+              {tr(
+                '💡 Lưu ý Hikvision / HiLook: Vào Cấu hình Web đầu thu → Mạng → Giao thức tích hợp → Bật "Enable Hikvision-CGI" (Digest/Basic) để tự động dò kênh và kiểm tra ổ cứng HDD.',
+                '💡 Hikvision Note: Enable "Hikvision-CGI" in NVR Web Config → Network → Integration Protocol for automatic channel detection & HDD health.',
+                '💡 Hikvision注意：NVR設定のネットワーク→統合プロトコルで「Hikvision-CGI」を有効にしてください。'
+              )}
+            </div>
+          )}
+
+          <Form.Item name="serial_no" label={tr('Số Serial đầu thu (in lên biểu mẫu Hải Quan)', 'Device Serial Number (for Customs Excel)', 'シリアル番号（税関帳票用）')}>
             <Input placeholder="VD: 6L0651EPAZC3D7B" />
           </Form.Item>
 
@@ -1554,12 +2048,14 @@ const CameraManagement: React.FC = () => {
             <Form.Item name="is_mock" valuePropName="checked" className="mb-0">
               <Switch
                 checkedChildren={tr('Mô phỏng (Test)', 'Mock Mode', '模擬モード')}
-                unCheckedChildren={tr('Đầu thu thật', 'Real NVR', '実機NVR')}
+                unCheckedChildren={tr('Thiết bị thật', 'Real Device', '実機')}
               />
             </Form.Item>
 
             <Button icon={<ApiOutlined />} loading={testingConn} onClick={handleTestConnection}>
-              {tr('Kiểm tra kết nối Dahua & HDD', 'Test Dahua Connection & HDD', '接続・HDDテスト')}
+              {selectedBrand === 'rtsp'
+                ? tr('Kiểm tra cổng RTSP', 'Test RTSP Port', 'RTSPポート確認')
+                : tr('Kiểm tra kết nối & Ổ cứng HDD', 'Test Connection & HDD', '接続・HDDテスト')}
             </Button>
           </div>
 
@@ -1576,6 +2072,65 @@ const CameraManagement: React.FC = () => {
             />
           )}
         </Form>
+      </Modal>
+
+      {/* MODAL LIVE VIEW ĐƠN KÊNH (KHI BẤM ▶ XEM LIVE) */}
+      <Modal
+        title={
+          liveModalTarget ? (
+            <div className="flex items-center gap-2 flex-wrap pr-6">
+              <VideoCameraOutlined className="text-indigo-600" />
+              <span>
+                {liveModalTarget.device.name} — #{liveModalTarget.channel.channel_no}{' '}
+                {liveModalTarget.channel.name}
+              </span>
+              {renderBrandTag(liveModalTarget.device.brand)}
+              <Tag className="font-mono m-0">{liveModalTarget.device.ip}</Tag>
+            </div>
+          ) : null
+        }
+        open={Boolean(liveModalTarget)}
+        onCancel={() => setLiveModalTarget(null)}
+        footer={null}
+        width={940}
+        centered
+      >
+        {liveModalTarget && (
+          <div className="space-y-3 pt-1">
+            {go2rtcReady === false && !liveModalTarget.device.is_mock && (
+              <Alert
+                type="warning"
+                showIcon
+                message={tr(
+                  'go2rtc chưa chạy — cần rebuild erp_backend (sudo bash scripts/deploy.sh) để phát video trực tiếp.',
+                  'go2rtc engine not ready — rebuild erp_backend to enable live streaming.',
+                  'go2rtcが未起動です — erp_backendを再ビルドしてください。'
+                )}
+              />
+            )}
+            <CameraLivePlayer
+              key={`modal-${liveModalTarget.device.id}-${liveModalTarget.channel.channel_no}`}
+              device={liveModalTarget.device}
+              channel={liveModalTarget.channel}
+              token={token}
+              defaultQuality="sub"
+              defaultMode="mp4"
+              tr={tr}
+            />
+            <div className="flex flex-wrap items-center justify-between text-xs text-slate-500">
+              <span>
+                {tr(
+                  'Mẹo: Mặc định dùng luồng phụ (SD) để mở cực nhanh; bấm nút SD → HD góc dưới trái để xem nét tối đa, hoặc bấm ⛶ để phóng toàn màn hình.',
+                  'Tip: Defaults to fast Sub-stream (SD); toggle SD → HD at bottom-left for full resolution, or click ⛶ for fullscreen.',
+                  'ヒント：高速表示のため初期設定はSDです。左下でHD切替、右下で全画面表示が可能です。'
+                )}
+              </span>
+              <Button size="small" onClick={() => setLiveModalTarget(null)}>
+                {tr('Đóng', 'Close', '閉じる')}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* MODAL EDIT CHANNEL */}

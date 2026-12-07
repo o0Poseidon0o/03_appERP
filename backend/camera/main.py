@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Response, Depends, status
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -21,7 +22,8 @@ from database import (
     VN_TZ,
     to_aware_vn,
 )
-from services.dahua_service import DahuaService
+from services.camera_driver import CameraDriver
+from services.stream_service import StreamService
 from services.monitor_service import MonitorService
 from services.report_service import ReportService
 from services.email_service import EmailService
@@ -48,8 +50,13 @@ class EmailConfigSchema(BaseModel):
 
 class DeviceCreate(BaseModel):
     name: str = Field(..., examples=["Đầu thu NVR Kho Nội Bộ"])
+    brand: str = Field("dahua", description="dahua | hikvision | rtsp")
     ip: str = Field(..., examples=["192.168.1.100"])
     port: int = Field(80, examples=[80])
+    rtsp_port: int = Field(554, examples=[554])
+    rtsp_preset: Optional[str] = Field("imou", description="imou | ezviz | tapo | uniview | custom")
+    rtsp_url: Optional[str] = None
+    rtsp_sub_url: Optional[str] = None
     username: str = Field("admin", examples=["admin"])
     password: str = Field("", examples=["Admin@123"])
     location: str = Field("Nội bộ (LAN)", examples=["Nội bộ (LAN) hoặc VPN Tỉnh"])
@@ -61,8 +68,13 @@ class DeviceCreate(BaseModel):
 
 class DeviceUpdate(BaseModel):
     name: Optional[str] = None
+    brand: Optional[str] = None
     ip: Optional[str] = None
     port: Optional[int] = None
+    rtsp_port: Optional[int] = None
+    rtsp_preset: Optional[str] = None
+    rtsp_url: Optional[str] = None
+    rtsp_sub_url: Optional[str] = None
     username: Optional[str] = None
     password: Optional[str] = None
     location: Optional[str] = None
@@ -73,8 +85,12 @@ class DeviceUpdate(BaseModel):
 
 
 class TestConnectionRequest(BaseModel):
+    brand: str = "dahua"
     ip: str
     port: int = 80
+    rtsp_port: int = 554
+    rtsp_preset: Optional[str] = "imou"
+    rtsp_url: Optional[str] = None
     username: str = "admin"
     password: str = ""
     is_mock: bool = False
@@ -184,8 +200,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="ERP Integrated Camera & NVR Management Service",
-    description="Hệ thống giám sát đầu thu Dahua & camera nội bộ/VPN, lưu chung PostgreSQL ERP",
-    version="2.0.0",
+    description="Hệ thống giám sát & xem trực tiếp Camera đa hãng (Dahua/KBVision, Hikvision/HiLook, RTSP/ONVIF) lưu chung PostgreSQL ERP",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -216,10 +232,12 @@ def serialize_doc(doc):
 @app.get("/api/health")
 async def health_check():
     db_ok = get_db() is not None
+    go2rtc_ok = await StreamService.check_go2rtc_health()
     return {
         "status": "ok" if db_ok else "degraded",
         "db_connected": db_ok,
         "db_error": get_last_db_error(),
+        "go2rtc_ready": go2rtc_ok,
         "storage": "postgresql:public.camera_*",
         "time": get_vn_now().isoformat(),
     }
@@ -235,7 +253,13 @@ async def get_camera_me(user: dict = Depends(get_current_viewer)):
 async def list_devices(_user: dict = Depends(get_current_viewer)):
     db = get_db()
     devices = await db.devices.find().sort("created_at", 1).to_list(200)
-    return [serialize_doc(d) for d in devices]
+    out = []
+    for d in devices:
+        item = serialize_doc(d)
+        item.setdefault("brand", "dahua")
+        item.setdefault("rtsp_port", 554)
+        out.append(item)
+    return out
 
 
 @app.post("/api/devices")
@@ -243,10 +267,12 @@ async def create_device(payload: DeviceCreate, _mgr: dict = Depends(get_current_
     db = get_db()
     now = get_vn_now()
     new_dev = payload.model_dump()
+    new_dev["brand"] = CameraDriver.normalize_brand(payload.brand)
+    new_dev["rtsp_port"] = int(payload.rtsp_port or 554)
 
     if (not new_dev.get("channel_count") or new_dev["channel_count"] <= 0) and not new_dev.get("is_mock"):
-        detected_count = await DahuaService.detect_channel_count(
-            payload.ip, payload.port, payload.username, payload.password
+        detected_count = await CameraDriver.detect_channel_count(
+            new_dev["brand"], payload.ip, payload.port, payload.username, payload.password
         )
         new_dev["channel_count"] = detected_count
 
@@ -270,11 +296,14 @@ async def update_device(device_id: str, payload: DeviceUpdate, _mgr: dict = Depe
     update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if not update_data:
         raise HTTPException(status_code=400, detail="Không có dữ liệu cập nhật")
+    if "brand" in update_data:
+        update_data["brand"] = CameraDriver.normalize_brand(update_data["brand"])
 
     res = await db.devices.update_one({"_id": device_id}, {"$set": update_data})
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Không tìm thấy đầu thu")
 
+    asyncio.create_task(StreamService.invalidate_device(device_id))
     asyncio.create_task(MonitorService.run_single_scan())
     updated = await db.devices.find_one({"_id": device_id})
     return serialize_doc(updated)
@@ -286,20 +315,26 @@ async def delete_device(device_id: str, _mgr: dict = Depends(get_current_manager
     await db.devices.delete_one({"_id": device_id})
     await db.channels.delete_many({"device_id": device_id})
     await db.events.delete_many({"device_id": device_id})
+    asyncio.create_task(StreamService.invalidate_device(device_id))
     return {"success": True, "message": "Đã xóa đầu thu và các dữ liệu liên quan"}
 
 
 @app.post("/api/devices/test-connect")
-async def test_dahua_connection(payload: TestConnectionRequest, _mgr: dict = Depends(get_current_manager)):
-    result = await DahuaService.test_connection(
+async def test_device_connection(payload: TestConnectionRequest, _mgr: dict = Depends(get_current_manager)):
+    brand = CameraDriver.normalize_brand(payload.brand)
+    result = await CameraDriver.test_connection(
+        brand=brand,
         ip=payload.ip,
         port=payload.port,
+        rtsp_port=payload.rtsp_port,
         username=payload.username,
         password=payload.password,
+        rtsp_url=payload.rtsp_url,
         is_mock=payload.is_mock,
     )
     try:
-        storage = await DahuaService.get_storage_info(
+        storage = await CameraDriver.get_storage_info(
+            brand=brand,
             ip=payload.ip,
             port=payload.port,
             username=payload.username,
@@ -320,7 +355,9 @@ async def check_device_storage(device_id: str, _mgr: dict = Depends(get_current_
     if not dev:
         raise HTTPException(status_code=404, detail="Không tìm thấy đầu thu")
 
-    storage_info = await DahuaService.get_storage_info(
+    brand = CameraDriver.normalize_brand(dev.get("brand"))
+    storage_info = await CameraDriver.get_storage_info(
+        brand=brand,
         ip=dev.get("ip", "127.0.0.1"),
         port=dev.get("port", 80),
         username=dev.get("username", "admin"),
@@ -336,7 +373,7 @@ async def check_device_storage(device_id: str, _mgr: dict = Depends(get_current_
 
     return {
         "success": True,
-        "message": f"Đã kiểm tra ổ cứng đầu thu {dev.get('name')}: {storage_info.get('message')}",
+        "message": f"Đã kiểm tra ổ cứng {dev.get('name')}: {storage_info.get('message')}",
         "storage": storage_info,
     }
 
@@ -348,16 +385,18 @@ async def sync_device_channels(device_id: str, _mgr: dict = Depends(get_current_
     if not dev:
         raise HTTPException(status_code=404, detail="Đầu thu không tồn tại")
 
+    brand = CameraDriver.normalize_brand(dev.get("brand"))
     ip = dev.get("ip")
     port = dev.get("port", 80)
+    rtsp_port = int(dev.get("rtsp_port") or 554)
     username = dev.get("username", "admin")
     password = dev.get("password", "")
     channel_count = dev.get("channel_count", 8)
     is_mock = dev.get("is_mock", False)
 
-    titles = await DahuaService.get_channel_titles(ip, port, username, password, channel_count, is_mock)
-    _, ch_status_map = await DahuaService.get_channel_statuses(
-        ip, port, username, password, channel_count, is_mock, dev.get("mock_loss_channels", [])
+    titles = await CameraDriver.get_channel_titles(brand, ip, port, username, password, channel_count, is_mock)
+    _, ch_status_map = await CameraDriver.get_channel_statuses(
+        brand, ip, port, rtsp_port, username, password, channel_count, is_mock, dev.get("mock_loss_channels", [])
     )
 
     await db.channels.delete_many({"device_id": device_id})
@@ -376,7 +415,7 @@ async def sync_device_channels(device_id: str, _mgr: dict = Depends(get_current_
             "last_check": now,
         })
 
-    return {"success": True, "message": f"Đã đồng bộ {channel_count} kênh từ đầu thu Dahua thành công!"}
+    return {"success": True, "message": f"Đã đồng bộ {channel_count} kênh từ thiết bị {dev.get('name', '')} thành công!"}
 
 
 @app.post("/api/devices/{device_id}/toggle-maintenance")
@@ -721,6 +760,105 @@ async def test_email_alert(_mgr: dict = Depends(get_current_manager)):
         "Toàn bộ camera & đầu thu",
         "online",
         now_str,
-        f"Đây là email kiểm tra chức năng thông báo sự cố từ Hệ Thống {settings.company_name} ERP - Quản Lý Camera Dahua.",
+        f"Đây là email kiểm tra chức năng thông báo sự cố từ Hệ Thống {settings.company_name} ERP - Quản Lý & Giám Sát Camera.",
     )
     return await EmailService.send_alert(f"🔔 [TEST] Kiểm tra Email cảnh báo Camera ({settings.company_name})", html)
+
+
+# --- 7. LIVE VIEW & SNAPSHOT STREAMING (go2rtc nội bộ 127.0.0.1:1984) ---
+@app.get("/api/stream/status")
+async def get_stream_engine_status(_user: dict = Depends(get_current_viewer)):
+    ready = await StreamService.check_go2rtc_health()
+    return {"go2rtc_ready": ready}
+
+
+@app.get("/api/stream/mp4/{device_id}/{channel_no}")
+async def stream_camera_mp4(
+    device_id: str,
+    channel_no: int,
+    quality: str = Query(default="sub", pattern="^(sub|main)$"),
+    _user: dict = Depends(get_current_viewer),
+):
+    db = get_db()
+    dev = await db.devices.find_one({"_id": device_id})
+    if not dev:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị Camera")
+    if dev.get("is_mock"):
+        raise HTTPException(status_code=400, detail="Thiết bị đang ở chế độ mô phỏng — không có luồng RTSP thật")
+
+    try:
+        stream_key, _ = await StreamService.ensure_stream(dev, channel_no, quality)
+    except Exception as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Không thể khởi tạo luồng Live View (go2rtc): {e}",
+        )
+
+    return StreamingResponse(
+        StreamService.stream_proxy_generator(stream_key, mode="mp4"),
+        media_type="video/mp4",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/stream/mjpeg/{device_id}/{channel_no}")
+async def stream_camera_mjpeg(
+    device_id: str,
+    channel_no: int,
+    quality: str = Query(default="sub", pattern="^(sub|main)$"),
+    _user: dict = Depends(get_current_viewer),
+):
+    db = get_db()
+    dev = await db.devices.find_one({"_id": device_id})
+    if not dev:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị Camera")
+    if dev.get("is_mock"):
+        raise HTTPException(status_code=400, detail="Thiết bị đang ở chế độ mô phỏng — không có luồng RTSP thật")
+
+    try:
+        stream_key, _ = await StreamService.ensure_stream(dev, channel_no, quality)
+    except Exception as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Không thể khởi tạo luồng MJPEG (go2rtc): {e}",
+        )
+
+    return StreamingResponse(
+        StreamService.stream_proxy_generator(stream_key, mode="mjpeg"),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/stream/snapshot/{device_id}/{channel_no}")
+async def stream_camera_snapshot(
+    device_id: str,
+    channel_no: int,
+    _user: dict = Depends(get_current_viewer),
+):
+    db = get_db()
+    dev = await db.devices.find_one({"_id": device_id})
+    if not dev:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị Camera")
+
+    try:
+        img_bytes, media_type = await StreamService.get_snapshot(dev, channel_no)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Không thể chụp ảnh từ Camera: {e}")
+
+    return Response(
+        content=img_bytes,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache",
+        },
+    )

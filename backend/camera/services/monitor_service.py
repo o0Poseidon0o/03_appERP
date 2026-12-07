@@ -4,7 +4,7 @@ import logging
 from typing import Optional
 from database import get_db, get_vn_now, VN_TZ
 from config import settings
-from services.dahua_service import DahuaService
+from services.camera_driver import CameraDriver
 from services.email_service import EmailService
 
 logger = logging.getLogger("camera_manager.monitor")
@@ -34,8 +34,10 @@ class MonitorService:
         for dev in devices:
             dev_id = dev["_id"]
             dev_name = dev.get("name", "NVR")
+            brand = CameraDriver.normalize_brand(dev.get("brand"))
             ip = dev.get("ip")
             port = dev.get("port", 80)
+            rtsp_port = int(dev.get("rtsp_port") or 554)
             username = dev.get("username", "admin")
             password = dev.get("password", "")
             channel_count = dev.get("channel_count", 8)
@@ -44,10 +46,12 @@ class MonitorService:
             mock_loss = dev.get("mock_loss_channels", [])
 
             try:
-                # Quét trạng thái đầu thu và các kênh chi tiết (phân biệt có camera và chưa gắn camera)
-                nvr_online, channel_status_map = await DahuaService.get_channel_statuses(
+                # Quét trạng thái đầu thu và các kênh chi tiết (đa hãng: Dahua / Hikvision / RTSP)
+                nvr_online, channel_status_map = await CameraDriver.get_channel_statuses(
+                    brand=brand,
                     ip=ip,
                     port=port,
+                    rtsp_port=rtsp_port,
                     username=username,
                     password=password,
                     total_channels=channel_count,
@@ -59,8 +63,9 @@ class MonitorService:
                 # Chống báo động giả do độ trễ mạng VPN: Nếu lần 1 thấy rớt, thử lại lần 2 sau 2.5s
                 if not nvr_online and prev_status == "online":
                     await asyncio.sleep(2.5)
-                    nvr_online, channel_status_map = await DahuaService.get_channel_statuses(
-                        ip=ip, port=port, username=username, password=password,
+                    nvr_online, channel_status_map = await CameraDriver.get_channel_statuses(
+                        brand=brand, ip=ip, port=port, rtsp_port=rtsp_port,
+                        username=username, password=password,
                         total_channels=channel_count, is_mock=is_mock,
                         mock_loss_channels=mock_loss,
                         mock_unconnected_channels=dev.get("mock_unconnected_channels", [])
@@ -149,11 +154,12 @@ class MonitorService:
 
                     # 1.1 Kiểm tra tình trạng ổ cứng (Storage/HDD Health)
                     try:
-                        storage_info = await DahuaService.get_storage_info(
-                            ip=ip, 
-                            port=port, 
-                            username=username, 
-                            password=password, 
+                        storage_info = await CameraDriver.get_storage_info(
+                            brand=brand,
+                            ip=ip,
+                            port=port,
+                            username=username,
+                            password=password,
                             is_mock=is_mock,
                             mock_storage_status=dev.get("mock_storage_status", "normal")
                         )
@@ -219,7 +225,15 @@ class MonitorService:
 
                     # Đồng bộ tên kênh nếu chưa có
                     if len(curr_channels) == 0:
-                        titles = await DahuaService.get_channel_titles(ip, port, username, password, channel_count, is_mock)
+                        titles = await CameraDriver.get_channel_titles(
+                            brand=brand,
+                            ip=ip,
+                            port=port,
+                            username=username,
+                            password=password,
+                            total_channels=channel_count,
+                            is_mock=is_mock,
+                        )
                         for ch_num in range(1, channel_count + 1):
                             init_status = channel_status_map.get(ch_num, "online")
                             await db.channels.insert_one({
