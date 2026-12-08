@@ -2,6 +2,7 @@
 # =============================================================================
 # BO CAI DAT 1-CLICK TU DONG CHO MAY CHU UBUNTU / DEBIAN LINUX
 # - May chu MOI (Ubuntu trang): sudo bash setup.sh
+# - Doi / dat IP tinh Ubuntu (Netplan) + .env: sudo bash setup.sh --ip
 # - Cau hinh / doi Gmail SMTP sau khi cai: sudo bash setup.sh --email
 # - Cau hinh lai toan bo file .env: sudo bash setup.sh --reconfig
 # =============================================================================
@@ -37,6 +38,317 @@ upsert_env_key() {
         echo "${key}=${val}" >> "$file"
     fi
 }
+
+read_env_val() {
+    local file="$1"
+    local key="$2"
+    local val=""
+    if [ -f "$file" ]; then
+        val="$(grep -E "^${key}=" "$file" 2>/dev/null | tail -n 1 | cut -d'=' -f2- | tr -d '\r' || true)"
+        val="${val#\"}"
+        val="${val%\"}"
+        val="${val#\'}"
+        val="${val%\'}"
+    fi
+    echo "$val"
+}
+
+is_valid_ipv4() {
+    local ip="$1"
+    if [[ ! "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        return 1
+    fi
+    local IFS='.'
+    local o1 o2 o3 o4
+    read -r o1 o2 o3 o4 <<< "$ip"
+    for o in "$o1" "$o2" "$o3" "$o4"; do
+        [ "$o" -ge 0 ] && [ "$o" -le 255 ] || return 1
+    done
+    return 0
+}
+
+detect_network_defaults() {
+    NET_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')"
+    if [ -z "$NET_IFACE" ]; then
+        NET_IFACE="$(ip -o link show up 2>/dev/null | awk -F': ' '$2 !~ /^(lo|docker|br-|veth|virbr)/ {print $2; exit}' | cut -d'@' -f1)"
+    fi
+
+    NET_CUR_CIDR=""
+    NET_CUR_IP=""
+    NET_CUR_PREFIX="24"
+    NET_IS_DHCP="n"
+    if [ -n "$NET_IFACE" ]; then
+        NET_CUR_CIDR="$(ip -4 -o addr show dev "$NET_IFACE" 2>/dev/null | awk '{print $4; exit}')"
+        NET_CUR_IP="${NET_CUR_CIDR%%/*}"
+        if [ -n "$NET_CUR_CIDR" ] && [ "$NET_CUR_CIDR" != "$NET_CUR_IP" ]; then
+            NET_CUR_PREFIX="${NET_CUR_CIDR##*/}"
+        fi
+        if ip -4 -o addr show dev "$NET_IFACE" 2>/dev/null | grep -q "dynamic"; then
+            NET_IS_DHCP="y"
+        fi
+    fi
+
+    NET_CUR_GW="$(ip route show default 2>/dev/null | awk '/default/ {print $3; exit}')"
+    if [ -z "$NET_CUR_GW" ] && [ -n "$NET_CUR_IP" ]; then
+        NET_CUR_GW="${NET_CUR_IP%.*}.1"
+    fi
+
+    NET_CUR_DNS=""
+    for rfile in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do
+        if [ -f "$rfile" ]; then
+            NET_CUR_DNS="$(awk '/^nameserver[[:space:]]+/ && $2 !~ /^127\./ && $2 ~ /^[0-9]+\./ {print $2}' "$rfile" | head -n 2 | paste -sd ',' -)"
+            if [ -n "$NET_CUR_DNS" ]; then
+                break
+            fi
+        fi
+    done
+    if [ -z "$NET_CUR_DNS" ]; then
+        NET_CUR_DNS="8.8.8.8,1.1.1.1"
+    fi
+    return 0
+}
+
+write_netplan_yaml() {
+    local np_file="$1"
+    local renderer="$2"
+    local iface="$3"
+    local target_ip="$4"
+    local prefix="$5"
+    local gateway="$6"
+    local dns_yaml="$7"
+    local route_to="$8"
+    local bak_dir="$9"
+
+    {
+        echo "# Tu dong sinh boi ERP setup.sh luc $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "# Ban sao luu netplan cu luu tai: ${bak_dir}"
+        echo "network:"
+        echo "  version: 2"
+        echo "  renderer: ${renderer}"
+        echo "  ethernets:"
+        echo "    ${iface}:"
+        echo "      dhcp4: false"
+        echo "      dhcp6: false"
+        echo "      addresses:"
+        echo "        - ${target_ip}/${prefix}"
+        if [ -n "$gateway" ] && is_valid_ipv4 "$gateway"; then
+            echo "      routes:"
+            echo "        - to: ${route_to}"
+            echo "          via: ${gateway}"
+        fi
+        echo "      nameservers:"
+        echo "        addresses:"
+        printf "%b" "$dns_yaml"
+    } > "$np_file"
+    chmod 600 "$np_file"
+}
+
+apply_ubuntu_static_ip() {
+    local iface="$1"
+    local target_ip="$2"
+    local prefix="$3"
+    local gateway="$4"
+    local dns_csv="$5"
+    local web_port="${6:-90}"
+
+    if [ -z "$iface" ]; then
+        echo -e "${RED}[LOI] Khong tim thay card mang chinh de cau hinh IP tinh.${NC}"
+        return 1
+    fi
+
+    if ! is_valid_ipv4 "$target_ip"; then
+        echo -e "${RED}[LOI] Dia chi IP '${target_ip}' khong hop le.${NC}"
+        return 1
+    fi
+
+    if ! command -v netplan >/dev/null 2>&1; then
+        echo -e "${YELLOW}[CANH BAO] He dieu hanh khong co 'netplan' (co the la Debian cu).${NC}"
+        echo "  -> Vui long doi IP tinh thu cong trong /etc/network/interfaces hoac nmtui."
+        return 1
+    fi
+
+    local renderer="networkd"
+    if systemctl is-active --quiet NetworkManager 2>/dev/null || grep -rqs "NetworkManager" /etc/netplan/ 2>/dev/null; then
+        renderer="NetworkManager"
+    fi
+
+    # 1. Sao luu toan bo cau hinh netplan cu ra NGOAI /etc/netplan/ (tranh xung dot voi file dhcp4: true cu)
+    local bak_dir="/root/netplan-backup-$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$bak_dir"
+    if ls /etc/netplan/*.yaml /etc/netplan/*.yml >/dev/null 2>&1; then
+        cp -a /etc/netplan/*.yaml /etc/netplan/*.yml "$bak_dir/" 2>/dev/null || true
+        rm -f /etc/netplan/*.yaml /etc/netplan/*.yml
+    fi
+
+    # 2. Chan cloud-init ghi de lai DHCP khi khoi dong lai may (Proxmox / Ubuntu Cloud)
+    if [ -d "/etc/cloud/cloud.cfg.d" ]; then
+        echo "network: {config: disabled}" > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+    fi
+
+    # 3. Sinh danh sach DNS chuan YAML
+    local dns_yaml=""
+    local cleaned_dns
+    cleaned_dns="$(echo "$dns_csv" | tr ',' ' ')"
+    for d in $cleaned_dns; do
+        if is_valid_ipv4 "$d"; then
+            dns_yaml="${dns_yaml}          - ${d}\n"
+        fi
+    done
+    if [ -z "$dns_yaml" ]; then
+        dns_yaml="          - 8.8.8.8\n          - 1.1.1.1\n"
+    fi
+
+    # 4. Ghi file Netplan & kiem tra cu phap (ho tro ca Ubuntu 20.04, 22.04 va 24.04)
+    local np_file="/etc/netplan/01-erp-static.yaml"
+    write_netplan_yaml "$np_file" "$renderer" "$iface" "$target_ip" "$prefix" "$gateway" "$dns_yaml" "default" "$bak_dir"
+
+    if ! netplan generate >/dev/null 2>&1; then
+        # Du phong cu phap to: 0.0.0.0/0 cho Netplan cu tren Ubuntu 20.04
+        write_netplan_yaml "$np_file" "$renderer" "$iface" "$target_ip" "$prefix" "$gateway" "$dns_yaml" "0.0.0.0/0" "$bak_dir"
+    fi
+
+    if ! netplan generate >/dev/null 2>&1; then
+        echo -e "${RED}[LOI] Cu phap Netplan khong hop le! Dang tu dong khoi phuc cau hinh mang cu...${NC}"
+        rm -f "$np_file"
+        cp -a "$bak_dir"/* /etc/netplan/ 2>/dev/null || true
+        netplan generate >/dev/null 2>&1 || true
+        return 1
+    fi
+
+    echo ""
+    echo -e "${GREEN}[OK] Da luu cau hinh IP tinh Ubuntu: ${np_file}${NC}"
+    echo -e "     Card mang : ${BOLD}${iface}${NC} | IP: ${BOLD}${target_ip}/${prefix}${NC} | Gateway: ${BOLD}${gateway}${NC}"
+    echo -e "     Sao luu cu: ${bak_dir}"
+
+    local netplan_bin
+    netplan_bin="$(command -v netplan)"
+    if [ -n "${SSH_CONNECTION:-}" ]; then
+        echo -e "${YELLOW}[LUU Y SSH] Dang ap dung IP moi sau 2 giay -> Phien SSH hien tai (${NET_CUR_IP}) se ngat ket noi!${NC}"
+        echo -e "${CYAN}  -> Ket noi lai SSH tai : ssh root@${target_ip}${NC}"
+        echo -e "${CYAN}  -> Truy cap Web ERP tai: http://${target_ip}:${web_port}${NC}"
+        if command -v systemd-run >/dev/null 2>&1; then
+            systemd-run --unit="erp-static-ip-$(date +%s)" --on-active=2s "$netplan_bin" apply >/dev/null 2>&1 || \
+                nohup bash -c "sleep 2; '$netplan_bin' apply >/tmp/erp_netplan_apply.log 2>&1" </dev/null >/dev/null 2>&1 &
+        else
+            nohup bash -c "sleep 2; '$netplan_bin' apply >/tmp/erp_netplan_apply.log 2>&1" </dev/null >/dev/null 2>&1 &
+        fi
+    else
+        echo -e "${YELLOW}>>> Dang ap dung Netplan ngay (KHONG can khoi dong lai may)...${NC}"
+        "$netplan_bin" apply
+        echo -e "${GREEN}[OK] Da chuyen card mang ${iface} sang IP tinh ${target_ip}/${prefix} thanh cong!${NC}"
+        ip -4 -o addr show dev "$iface" 2>/dev/null | awk '{print "     Hien tai: " $2 " -> " $4}'
+        echo -e "${CYAN}  -> Truy cap Web ERP ngay tai: http://${target_ip}:${web_port}${NC}"
+    fi
+    return 0
+}
+
+prompt_static_ip_details() {
+    local suggested_ip="$1"
+    local cur_ip="$2"
+
+    # Kiem tra nhanh xem IP dich co dang bi may khac chiem dung tren mang LAN khong
+    if [ "$suggested_ip" != "$cur_ip" ] && command -v ping >/dev/null 2>&1; then
+        if ping -c 1 -W 1 "$suggested_ip" >/dev/null 2>&1; then
+            echo -e "  ${RED}[CANH BAO TRUNG IP] Dia chi ${suggested_ip} dang co thiet bi khac phan hoi tren mang!${NC}"
+            read -r -p "     Ban van chac chan muon dung IP ${suggested_ip} khong? [y/N]: " FORCE_DUP_IP
+            if [[ ! "$FORCE_DUP_IP" =~ ^[Yy]$ ]]; then
+                return 1
+            fi
+        fi
+    fi
+
+    read -r -p "     - Subnet Prefix [Mac dinh: ${NET_CUR_PREFIX}] (24 = 255.255.255.0): " IN_PREFIX
+    IN_PREFIX="${IN_PREFIX:-$NET_CUR_PREFIX}"
+    if ! [[ "$IN_PREFIX" =~ ^[0-9]+$ ]] || [ "$IN_PREFIX" -lt 8 ] || [ "$IN_PREFIX" -gt 32 ]; then
+        IN_PREFIX="$NET_CUR_PREFIX"
+    fi
+
+    read -r -p "     - Default Gateway (Router) [Mac dinh: ${NET_CUR_GW}]: " IN_GW
+    IN_GW="${IN_GW:-$NET_CUR_GW}"
+
+    read -r -p "     - DNS Server [Mac dinh: ${NET_CUR_DNS}]: " IN_DNS
+    IN_DNS="${IN_DNS:-$NET_CUR_DNS}"
+
+    STATIC_TARGET_IP="$suggested_ip"
+    STATIC_PREFIX="$IN_PREFIX"
+    STATIC_GW="$IN_GW"
+    STATIC_DNS="$IN_DNS"
+    return 0
+}
+
+# -----------------------------------------------------------------------------
+# CHE DO NHANH: DOI / DAT IP TINH CHO MAY CHU UBUNTU (NETPLAN) + CAP NHAT .env
+# Cach dung: sudo bash setup.sh --ip
+# -----------------------------------------------------------------------------
+if [ "$MODE" = "--ip" ]; then
+    echo -e "${CYAN}=================================================================${NC}"
+    echo -e "${BOLD}      CAU HINH / DOI IP TINH (STATIC IP) CHO MAY CHU UBUNTU      ${NC}"
+    echo -e "${CYAN}=================================================================${NC}"
+    echo ""
+    detect_network_defaults
+
+    ENV_IP=""
+    ENV_WEB_PORT="90"
+    if [ -f ".env" ]; then
+        ENV_IP="$(read_env_val .env SERVER_IP)"
+        ENV_WEB_PORT="$(read_env_val .env WEB_PORT)"
+        if [ -z "$ENV_WEB_PORT" ]; then
+            ENV_WEB_PORT="90"
+        fi
+    fi
+
+    echo -e "  Card mang chinh   : ${BOLD}${NET_IFACE:-khong tim thay}${NC}"
+    if [ "$NET_IS_DHCP" = "y" ]; then
+        echo -e "  IP Ubuntu hien tai: ${YELLOW}${NET_CUR_CIDR:-chua co} (DHCP - IP dong)${NC}"
+    else
+        echo -e "  IP Ubuntu hien tai: ${GREEN}${NET_CUR_CIDR:-chua co} (Static)${NC}"
+    fi
+    if [ -n "$ENV_IP" ]; then
+        echo -e "  IP trong file .env: ${CYAN}${ENV_IP}${NC} (Cong Web: ${ENV_WEB_PORT})"
+    fi
+    echo -e "  Gateway hien tai  : ${NET_CUR_GW:-khong ro}"
+    echo ""
+
+    DEFAULT_TARGET_IP="$NET_CUR_IP"
+    if is_valid_ipv4 "$ENV_IP"; then
+        DEFAULT_TARGET_IP="$ENV_IP"
+    fi
+
+    read -r -p "  1. Nhap IP tinh moi cho Ubuntu [Mac dinh: ${DEFAULT_TARGET_IP}]: " IN_NEW_IP
+    IN_NEW_IP="${IN_NEW_IP// /}"
+    IN_NEW_IP="${IN_NEW_IP:-$DEFAULT_TARGET_IP}"
+    if ! is_valid_ipv4 "$IN_NEW_IP"; then
+        echo -e "${RED}[LOI] '${IN_NEW_IP}' khong phai dia chi IPv4 hop le (VD: 192.168.20.241).${NC}"
+        exit 1
+    fi
+
+    if ! prompt_static_ip_details "$IN_NEW_IP" "$NET_CUR_IP"; then
+        echo -e "${YELLOW}-> Da huy doi IP theo yeu cau.${NC}"
+        exit 0
+    fi
+
+    # Cap nhat file .env neu co & restart nhe erp_backend neu SERVER_IP thay doi
+    if [ -f ".env" ]; then
+        if [ "$ENV_IP" != "$STATIC_TARGET_IP" ]; then
+            upsert_env_key ".env" "SERVER_IP" "$STATIC_TARGET_IP"
+            if [ "$ENV_WEB_PORT" = "80" ]; then
+                upsert_env_key ".env" "FRONTEND_URL" "http://${STATIC_TARGET_IP}"
+            else
+                upsert_env_key ".env" "FRONTEND_URL" "http://${STATIC_TARGET_IP}:${ENV_WEB_PORT}"
+            fi
+            chmod 600 .env
+            echo -e "${GREEN}  -> Da cap nhat SERVER_IP=${STATIC_TARGET_IP} trong file .env.${NC}"
+            if docker compose version >/dev/null 2>&1; then
+                docker compose up -d backend >/dev/null 2>&1 || true
+            elif command -v docker-compose >/dev/null 2>&1; then
+                docker-compose up -d backend >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    apply_ubuntu_static_ip "$NET_IFACE" "$STATIC_TARGET_IP" "$STATIC_PREFIX" "$STATIC_GW" "$STATIC_DNS" "$ENV_WEB_PORT"
+    exit $?
+fi
 
 # -----------------------------------------------------------------------------
 # CHE DO NHANH: CAU HINH / CAP NHAT GMAIL SMTP KHONG CAN MO FILE .env
@@ -197,20 +509,6 @@ gen_secret() {
     fi
 }
 
-read_env_val() {
-    local file="$1"
-    local key="$2"
-    local val=""
-    if [ -f "$file" ]; then
-        val="$(grep -E "^${key}=" "$file" | tail -n 1 | cut -d'=' -f2- | tr -d '\r')"
-        val="${val#\"}"
-        val="${val%\"}"
-        val="${val#\'}"
-        val="${val%\'}"
-    fi
-    echo "$val"
-}
-
 # Doc file .env an toan theo tung dong (KHONG dung 'source .env' de tranh loi khoang trang nhu APP_TITLE=tech ERP hoac ky tu dac biet &, $, !)
 load_env_file() {
     local env_file="$1"
@@ -233,12 +531,19 @@ load_env_file() {
     done < "$env_file"
 }
 
-AUTO_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+detect_network_defaults
+AUTO_IP="${NET_CUR_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 [ -z "$AUTO_IP" ] && AUTO_IP="127.0.0.1"
 AUTO_PUBLIC_IP=""
 if command -v curl >/dev/null 2>&1; then
     AUTO_PUBLIC_IP="$(curl -4 -fsS --max-time 3 https://api.ipify.org 2>/dev/null || true)"
 fi
+
+WANT_STATIC_IP="n"
+STATIC_TARGET_IP=""
+STATIC_PREFIX="${NET_CUR_PREFIX:-24}"
+STATIC_GW="${NET_CUR_GW:-}"
+STATIC_DNS="${NET_CUR_DNS:-8.8.8.8,1.1.1.1}"
 
 # -----------------------------------------------------------------------------
 # BUOC 2: PHAT HIEN MAY CHU CU (DA CO .env HOAC backend/.env) HAY MAY CHU MOI
@@ -327,6 +632,7 @@ if [ "$NEED_WIZARD" = "y" ]; then
     COMPANY_NAME="${IN_COMPANY:-ERP}"
 
     read -r -p "  2. Dia chi IP may chu (hoac ten mien neu co) [Tu do: $AUTO_IP]: " IN_IP
+    IN_IP="${IN_IP// /}"
     IN_IP="${IN_IP:-$AUTO_IP}"
 
     read -r -p "  3. Cong truy cap Web [Mac dinh: 90]: " IN_WEB_PORT
@@ -349,6 +655,32 @@ if [ "$NEED_WIZARD" = "y" ]; then
             FRONTEND_URL="http://${SERVER_IP}"
         else
             FRONTEND_URL="http://${SERVER_IP}:${WEB_PORT}"
+        fi
+    fi
+
+    # Neu nguoi dung nhap IPv4 tinh (khac IP hien tai hoac may dang dung DHCP) -> hoi tu dong cau hinh Netplan cho Ubuntu
+    if [ -n "$NET_IFACE" ] && is_valid_ipv4 "$SERVER_IP" && [ "$SERVER_IP" != "127.0.0.1" ] && [ "$SERVER_IP" != "$AUTO_PUBLIC_IP" ]; then
+        if [ "$SERVER_IP" != "$NET_CUR_IP" ]; then
+            echo ""
+            echo -e "  ${YELLOW}-> Phat hien IP ban nhap (${SERVER_IP}) KHAC IP hien tai cua card mang ${NET_IFACE} (${NET_CUR_IP:-chua co}).${NC}"
+            read -r -p "     Ban co muon TU DONG doi IP tinh Ubuntu (${NET_IFACE}) sang ${SERVER_IP} sau khi cai xong khong? [Y/n]: " ASK_SET_STATIC
+            ASK_SET_STATIC="${ASK_SET_STATIC:-Y}"
+            if [[ "$ASK_SET_STATIC" =~ ^[Yy]$ ]]; then
+                if prompt_static_ip_details "$SERVER_IP" "$NET_CUR_IP"; then
+                    WANT_STATIC_IP="y"
+                    echo -e "     ${GREEN}-> Da ghi nhan! Se tu dong ap dung IP tinh ${STATIC_TARGET_IP}/${STATIC_PREFIX} ngay sau khi Docker chay xong.${NC}"
+                fi
+            fi
+        elif [ "$NET_IS_DHCP" = "y" ]; then
+            echo ""
+            echo -e "  ${YELLOW}-> Card mang ${NET_IFACE} dang dung IP dong (DHCP: ${NET_CUR_IP}).${NC}"
+            read -r -p "     Ban co muon CO DINH thanh IP tinh ${NET_CUR_IP} de tranh bi doi IP khi mat dien khong? [y/N]: " ASK_LOCK_STATIC
+            if [[ "$ASK_LOCK_STATIC" =~ ^[Yy]$ ]]; then
+                if prompt_static_ip_details "$NET_CUR_IP" "$NET_CUR_IP"; then
+                    WANT_STATIC_IP="y"
+                    echo -e "     ${GREEN}-> Da ghi nhan! Se tu dong co dinh IP tinh ${STATIC_TARGET_IP}/${STATIC_PREFIX} sau khi cai xong.${NC}"
+                fi
+            fi
         fi
     fi
 
@@ -577,9 +909,19 @@ echo "     (He thong da TU DONG nhung san IP ${SERVER_IP} va ma bao mat!)"
 echo ""
 echo -e "${CYAN}LENH HUU ICH:${NC}"
 echo "  - Cap nhat code : git pull && sudo bash scripts/deploy.sh"
+echo "  - Doi IP tinh   : sudo bash setup.sh --ip"
 echo "  - Cau hinh Mail : sudo bash setup.sh --email"
 echo "  - Sao luu DB    : sudo bash scripts/backup_db.sh"
 echo "  - Khoi phuc DB  : sudo bash scripts/restore_db.sh backups/<ten_file>.sql"
 echo "  - Don rac o dia : sudo bash scripts/cleanup_disk.sh (tu dong chay Chu nhat 03:00)"
 echo "  - Huong dan     : HUONG_DAN_CAI_DAT_MAY_CHU_MOI.md"
 echo ""
+
+# Ap dung IP tinh Ubuntu (Netplan) O BUOC CUOI CUNG sau khi Docker da tai & chay xong (khong lam ngat SSH giua chung!)
+if [ "$WANT_STATIC_IP" = "y" ] && [ -n "$STATIC_TARGET_IP" ]; then
+    echo -e "${CYAN}=================================================================${NC}"
+    echo -e "${BOLD}   AP DUNG IP TINH UBUNTU (NETPLAN): ${STATIC_TARGET_IP}/${STATIC_PREFIX}${NC}"
+    echo -e "${CYAN}=================================================================${NC}"
+    apply_ubuntu_static_ip "$NET_IFACE" "$STATIC_TARGET_IP" "$STATIC_PREFIX" "$STATIC_GW" "$STATIC_DNS" "${WEB_PORT:-90}" || true
+    echo ""
+fi
