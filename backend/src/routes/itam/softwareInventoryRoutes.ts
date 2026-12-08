@@ -14,6 +14,7 @@ import {
   deleteLicenseKey,
   assignLicenseKeyToAssets,
   unassignLicenseKeyFromAsset,
+  autoMatchLicenseKey,
 } from "../../controllers/itam/softwareInventoryController";
 
 const router = express.Router();
@@ -41,6 +42,7 @@ router.get("/keys", getLicenseKeys);
 router.post("/keys", createLicenseKey);
 router.patch("/keys/:id", updateLicenseKey);
 router.delete("/keys/:id", deleteLicenseKey);
+router.post("/keys/:id/auto-match", autoMatchLicenseKey);
 router.post("/keys/:id/assign", assignLicenseKeyToAssets);
 router.delete("/keys/:id/assign/:assetId", unassignLicenseKeyFromAsset);
 

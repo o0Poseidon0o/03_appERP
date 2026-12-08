@@ -1,5 +1,15 @@
 import axiosClient from "../api/axiosClient";
 
+export type SoftwareComplianceStatus =
+  | "CRACK_OR_BLACKLIST"
+  | "PIRACY_SUSPECTED"
+  | "OVER_LICENSED"
+  | "UNLICENSED_COMMERCIAL"
+  | "UNMATCHED_INSTALLS"
+  | "COMPLIANT"
+  | "FREEWARE"
+  | "UNCLASSIFIED";
+
 export interface SoftwarePolicyInfo {
   id: string | null;
   name: string;
@@ -15,13 +25,51 @@ export interface SoftwareSummary {
   name: string;
   publisher: string;
   installCount: number;
+  licensedAssignedCount?: number;
+  unassignedInstalledCount?: number;
+  piracySuspectedCount?: number;
+  piracyEvidences?: string[];
+  isKnownCommercial?: boolean;
+  isKnownFreeware?: boolean;
+  complianceStatus?: SoftwareComplianceStatus;
+  complianceReason?: string;
   policy?: SoftwarePolicyInfo | null;
+}
+
+export interface SoftwareDetailAssignedKey {
+  assignmentId: string;
+  keyId: string;
+  licenseKey: string;
+  keyType: string;
+  expiredAt?: string | null;
+  status: string;
 }
 
 export interface SoftwareDetail {
   version: string;
   publisher?: string;
   installDate: string;
+  assignedKeys?: SoftwareDetailAssignedKey[];
+  localLicense?: {
+    status: string;
+    statusText: string;
+    channel?: string;
+    partialKey?: string;
+  } | null;
+  piracyAlerts?: Array<{
+    software: string;
+    severity: string;
+    type: string;
+    evidence: string;
+  }>;
+  complianceStatus?:
+    | "BLACKLIST"
+    | "PIRACY_SUSPECTED"
+    | "TRIAL_OR_EXPIRED"
+    | "LICENSED_VERIFIED"
+    | "UNASSIGNED_KEY"
+    | "FREEWARE"
+    | "UNCLASSIFIED";
   asset: {
     id: string;
     name: string; // Hostname
@@ -55,6 +103,7 @@ export interface SoftwarePolicyItem {
   publisher?: string | null;
   note?: string | null;
   installedCount?: number;
+  unmatchedInstalledCount?: number;
   keyCount?: number;
   keyTotalSeats?: number;
   assignedSeats?: number;
@@ -67,6 +116,10 @@ export interface SoftwareKeyAssignmentItem {
   assetId: string;
   assignedAt: string;
   note?: string | null;
+  isInstalled?: boolean;
+  installedVersion?: string | null;
+  localLicenseStatus?: string | null;
+  localLicenseText?: string | null;
   asset: {
     id: string;
     name: string;
@@ -77,6 +130,24 @@ export interface SoftwareKeyAssignmentItem {
     department?: { id: string; name: string } | null;
     factory?: { id: string; name: string } | null;
   };
+}
+
+export interface KeyReconciliationInfo {
+  installedTotal: number;
+  matchedAssignedCount: number;
+  ghostAssignedCount: number;
+  unassignedInstalledCount: number;
+  unassignedInstalledAssets: Array<{
+    id: string;
+    name: string;
+    ipAddress?: string | null;
+    domainUser?: string | null;
+    departmentName?: string | null;
+    version?: string;
+    localLicenseStatus?: string | null;
+    localLicenseText?: string | null;
+  }>;
+  installedAssetIds: string[];
 }
 
 export interface SoftwareLicenseKeyItem {
@@ -96,16 +167,17 @@ export interface SoftwareLicenseKeyItem {
   remainingSeats: number;
   daysUntilExpiry: number | null;
   computedStatus: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "REVOKED";
+  reconciliation?: KeyReconciliationInfo;
   createdAt: string;
 }
 
 export const softwareService = {
-  // 1. Lấy danh sách tổng hợp (kèm đối chiếu License & Blacklist)
+  // 1. Lấy danh sách tổng hợp (kèm đối chiếu License, Crack/Lậu & Key ERP)
   getInventory: async () => {
     return axiosClient.get("/itam/software/inventory");
   },
 
-  // 2. Lấy chi tiết cài đặt của 1 phần mềm
+  // 2. Lấy chi tiết cài đặt của 1 phần mềm (kèm trạng thái Key ERP & Crack từng máy)
   getInstallations: async (softwareName: string) => {
     return axiosClient.get("/itam/software/detail", {
       params: { name: softwareName },
@@ -156,7 +228,7 @@ export const softwareService = {
     return axiosClient.delete(`/itam/software/policies/${id}`);
   },
 
-  // 6. Quản lý Key Bản quyền (Kaspersky, Office, AutoCAD, Windows...)
+  // 6. Quản lý Key Bản quyền & Đối chiếu tự động (Kaspersky, Office, AutoCAD, Windows...)
   getLicenseKeys: async () => {
     return axiosClient.get("/itam/software/keys");
   },
@@ -175,6 +247,7 @@ export const softwareService = {
     status?: string;
     note?: string;
     assetIds?: string[];
+    autoMatchInstalled?: boolean;
   }) => {
     return axiosClient.post("/itam/software/keys", payload);
   },
@@ -205,6 +278,12 @@ export const softwareService = {
     return axiosClient.post(`/itam/software/keys/${id}/assign`, {
       assetIds,
       note,
+    });
+  },
+
+  autoMatchLicenseKey: async (id: string, removeUninstalled = false) => {
+    return axiosClient.post(`/itam/software/keys/${id}/auto-match`, {
+      removeUninstalled,
     });
   },
 

@@ -88,16 +88,24 @@ interface AgentPayload {
   osLicense?: {
     productName?: string;
     status?: string;
+    statusText?: string;
     channel?: string;
     partialKey?: string;
     oemKey?: string;
+    kmsServer?: string;
+    isSuspectedCrack?: boolean;
+    crackEvidence?: string;
   } | null;
 
   officeLicense?: {
     productName?: string;
     status?: string;
+    statusText?: string;
     channel?: string;
     partialKey?: string;
+    kmsServer?: string;
+    isSuspectedCrack?: boolean;
+    crackEvidence?: string;
   } | null;
 
   softwareLicenses?: Array<{
@@ -106,7 +114,16 @@ interface AgentPayload {
     statusText?: string;
     channel?: string;
     partialKey?: string;
+    kmsServer?: string;
+    expiredAt?: string;
     source?: string;
+  }>;
+
+  piracyAlerts?: Array<{
+    software: string;
+    severity: "HIGH" | "MEDIUM" | string;
+    type: string;
+    evidence: string;
   }>;
 
   hardwareHealth?: {
@@ -347,6 +364,9 @@ export const syncAssetAgent = async (req: Request, res: Response, next: NextFunc
           osLicense: data.osLicense || (existingAsset?.customSpecs as any)?.osLicense || null,
           officeLicense: data.officeLicense || (existingAsset?.customSpecs as any)?.officeLicense || null,
           softwareLicenses: data.softwareLicenses || (existingAsset?.customSpecs as any)?.softwareLicenses || [],
+          piracyAlerts: Array.isArray(data.piracyAlerts)
+            ? data.piracyAlerts
+            : (existingAsset?.customSpecs as any)?.piracyAlerts || [],
           hardwareHealth: data.hardwareHealth || (existingAsset?.customSpecs as any)?.hardwareHealth || null,
           lastAgentSync: data.timestamp,
         },
@@ -523,6 +543,14 @@ export const syncAssetAgent = async (req: Request, res: Response, next: NextFunc
           /qBittorrent/i,
           /KMSPico/i,
           /KMSAuto/i,
+          /HEU\s*KMS/i,
+          /\bAAct\b/i,
+          /Re-Loader/i,
+          /KRT\s*Club/i,
+          /IDM\s*Trial\s*Reset/i,
+          /Adobe\s*GenP/i,
+          /CCMaker/i,
+          /\bKeygen\b/i,
           /Cheat\s*Engine/i,
           /Psiphon/i,
           /SoftEther\s*VPN/i,
@@ -558,6 +586,32 @@ export const syncAssetAgent = async (req: Request, res: Response, next: NextFunc
                 userId: admin.id,
                 title: `🚨 Cảnh báo phần mềm cấm: ${uniqueHostname}`,
                 message: `Phát hiện phần mềm nằm trong danh sách cấm trên máy ${uniqueHostname} (${data.username || "N/A"}): ${blacklistedFound.join(", ")}`,
+                link: `/itam/software`,
+                isRead: false,
+              })),
+            });
+          }
+        }
+
+        // G2. Cảnh báo nếu Agent phát hiện dấu hiệu Crack / KMS giả / chặn file hosts
+        const highPiracyAlerts = Array.isArray(data.piracyAlerts)
+          ? data.piracyAlerts.filter((a) => a && a.severity === "HIGH")
+          : [];
+        if (highPiracyAlerts.length > 0) {
+          const adminUsers = await tx.user.findMany({
+            where: { roleId: "ROLE-ADMIN", isActive: true },
+            select: { id: true },
+          });
+          if (adminUsers.length > 0) {
+            const summary = highPiracyAlerts
+              .map((a) => `${a.software}: ${a.evidence}`)
+              .slice(0, 3)
+              .join(" | ");
+            await tx.notification.createMany({
+              data: adminUsers.map((admin) => ({
+                userId: admin.id,
+                title: `🚨 Nghi vấn Crack / Phần mềm lậu: ${uniqueHostname}`,
+                message: `Máy ${uniqueHostname} (${data.username || "N/A"}): ${summary}`,
                 link: `/itam/software`,
                 isRead: false,
               })),
@@ -631,8 +685,9 @@ export const getAllAssets = async (req: Request, res: Response) => {
   try {
     const {
       page = 1, limit = 10, search, typeId, factoryId, departmentId, status, parentId,
-      // [UPDATE] Nhận thêm tham số excludeComputers từ Frontend
-      excludeComputers 
+      // [UPDATE] Nhận thêm tham số excludeComputers & includeSoftware từ Frontend
+      excludeComputers,
+      includeSoftware,
     } = req.query;
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -713,7 +768,14 @@ export const getAllAssets = async (req: Request, res: Response) => {
                  }
                }
              }
-          }
+          },
+          ...(includeSoftware === 'true'
+            ? {
+                softwares: {
+                  select: { name: true, version: true, publisher: true },
+                },
+              }
+            : {}),
         },
       }),
       prisma.asset.count({ where: whereClause }),

@@ -19,6 +19,7 @@ import {
   Progress,
   Badge,
   Alert,
+  Checkbox,
 } from 'antd';
 import {
   AppstoreOutlined,
@@ -39,6 +40,8 @@ import {
   WarningOutlined,
   CheckCircleOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
@@ -74,7 +77,10 @@ const SoftwareInventory = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedSoftware, setSelectedSoftware] = useState<string>('');
   const [detailData, setDetailData] = useState<SoftwareDetail[]>([]);
+  const [detailMatchedPolicy, setDetailMatchedPolicy] = useState<any | null>(null);
+  const [detailAvailableKeys, setDetailAvailableKeys] = useState<any[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [autoMatchingKeyId, setAutoMatchingKeyId] = useState<string | null>(null);
 
   // State cho Modal Chính sách Phần mềm (License / Blacklist)
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
@@ -109,7 +115,7 @@ const SoftwareInventory = () => {
         softwareService.getInventory(),
         softwareService.getPolicies().catch(() => ({ data: { data: [] } })),
         softwareService.getLicenseKeys().catch(() => ({ data: { data: [] } })),
-        axiosClient.get('/assets?limit=1000').catch(() => ({ data: { data: [] } })),
+        axiosClient.get('/assets?limit=1000&includeSoftware=true').catch(() => ({ data: { data: [] } })),
       ]);
       setData(invRes.data?.data || []);
       setPolicies(polRes.data?.data || []);
@@ -129,12 +135,70 @@ const SoftwareInventory = () => {
   };
 
   const fetchAssetsForAssign = async () => {
-    if (allAssets.length > 0) return;
+    if (allAssets.length > 0 && allAssets.some((a) => Array.isArray(a.softwares))) return;
     try {
-      const res = await axiosClient.get('/assets?limit=1000');
+      const res = await axiosClient.get('/assets?limit=1000&includeSoftware=true');
       setAllAssets(res.data?.data || []);
     } catch {
       // ignore
+    }
+  };
+
+  // Kiểm tra 1 máy tính có thực sự đang cài phần mềm khớp với Policy hay không
+  const isAssetRunningPolicy = (
+    asset: any,
+    pol?: { name?: string; matchKeyword?: string } | null
+  ): { installed: boolean; version?: string } => {
+    if (!asset || !pol) return { installed: false };
+    const kw = pol.matchKeyword || pol.name || '';
+    if (/Windows/i.test(kw) || /Hệ điều hành Windows/i.test(pol.name || '')) {
+      return {
+        installed: /Windows/i.test(asset.osName || ''),
+        version: asset.osName || undefined,
+      };
+    }
+    const sws: Array<{ name: string; version?: string }> = Array.isArray(asset.softwares)
+      ? asset.softwares
+      : [];
+    let rx: RegExp | null = null;
+    try {
+      rx = new RegExp(kw, 'i');
+    } catch {
+      rx = null;
+    }
+    const found = sws.find((s) => {
+      if (!s.name || /\b(Add-in|Plugin|Helper|Connector|MUI|Proofing)\b/i.test(s.name)) {
+        return false;
+      }
+      if (pol.name && s.name.toLowerCase() === pol.name.toLowerCase()) return true;
+      return rx ? rx.test(s.name) : s.name.toLowerCase().includes(kw.toLowerCase());
+    });
+    return { installed: Boolean(found), version: found?.version };
+  };
+
+  const handleAutoMatchKey = async (
+    keyRecord: SoftwareLicenseKeyItem,
+    removeUninstalled = false
+  ) => {
+    setAutoMatchingKeyId(keyRecord.id);
+    try {
+      const res = await softwareService.autoMatchLicenseKey(keyRecord.id, removeUninstalled);
+      message.success(
+        res.data?.message ||
+          tr(
+            'Đã tự động đối chiếu Key với các máy đang cài!',
+            'Auto-matched key with installed devices!',
+            '導入済端末との自動照合が完了しました！'
+          )
+      );
+      await fetchAllData();
+    } catch (error: any) {
+      message.error(
+        error.response?.data?.message ||
+          tr('Lỗi khi tự động đối chiếu Key', 'Auto-match failed', '自動照合エラー')
+      );
+    } finally {
+      setAutoMatchingKeyId(null);
     }
   };
 
@@ -344,6 +408,7 @@ const SoftwareInventory = () => {
         maxSeats: 10,
         status: 'ACTIVE',
         assetIds: [],
+        autoMatchInstalled: true,
       });
     }
     setKeyModalOpen(true);
@@ -366,13 +431,14 @@ const SoftwareInventory = () => {
           )
         );
       } else {
-        await softwareService.createLicenseKey(payload);
+        const res = await softwareService.createLicenseKey(payload);
         message.success(
-          tr(
-            'Đã thêm Key bản quyền mới!',
-            'New license key added!',
-            '新しいライセンスキーを追加しました！'
-          )
+          res.data?.message ||
+            tr(
+              'Đã thêm Key bản quyền mới!',
+              'New license key added!',
+              '新しいライセンスキーを追加しました！'
+            )
         );
       }
       setKeyModalOpen(false);
@@ -746,6 +812,8 @@ const SoftwareInventory = () => {
     try {
       const res = await softwareService.getInstallations(name);
       setDetailData(res.data.data || []);
+      setDetailMatchedPolicy(res.data.matchedPolicy || null);
+      setDetailAvailableKeys(res.data.availableKeys || []);
     } catch (error) {
       message.error(
         tr('Lỗi khi tải chi tiết', 'Error loading details', '詳細データの読み込みエラー')
@@ -755,18 +823,52 @@ const SoftwareInventory = () => {
     }
   };
 
+  const handleAssignFromDrawer = async (keyId: string, assetId: string, assetName: string) => {
+    try {
+      await softwareService.assignLicenseKey(keyId, [assetId]);
+      message.success(
+        tr(
+          `Đã đối chiếu & gán Key cho máy ${assetName}!`,
+          `Assigned license key to ${assetName}!`,
+          `端末 ${assetName} にライセンスキーを割り当てました！`
+        )
+      );
+      await Promise.all([handleViewDetail(selectedSoftware), fetchAllData()]);
+    } catch (error: any) {
+      message.error(error.response?.data?.message || tr('Lỗi gán Key', 'Assign failed', 'キー割当エラー'));
+    }
+  };
+
   // --- STATS & FILTERING ---
   const blacklistInstalledItems = data.filter(
-    (item) => item.policy?.category === 'BLACKLIST' && item.installCount > 0
+    (item) =>
+      (item.complianceStatus === 'CRACK_OR_BLACKLIST' || item.policy?.category === 'BLACKLIST') &&
+      item.installCount > 0
+  );
+  const piracySuspectedItems = data.filter(
+    (item) =>
+      item.complianceStatus === 'PIRACY_SUSPECTED' || (item.piracySuspectedCount || 0) > 0
+  );
+  const unlicensedCommercialItems = data.filter(
+    (item) => item.complianceStatus === 'UNLICENSED_COMMERCIAL'
+  );
+  const unmatchedInstallItems = data.filter(
+    (item) => item.complianceStatus === 'UNMATCHED_INSTALLS'
   );
   const overLicensedItems = data.filter(
     (item) =>
-      item.policy?.category === 'LICENSED' &&
-      item.policy.totalSeats > 0 &&
-      item.installCount > item.policy.totalSeats
+      item.complianceStatus === 'OVER_LICENSED' ||
+      (item.policy?.category === 'LICENSED' &&
+        item.policy.totalSeats > 0 &&
+        item.installCount > item.policy.totalSeats)
   );
   const expiringOrExpiredKeys = licenseKeys.filter(
     (k) => k.computedStatus === 'EXPIRED' || k.computedStatus === 'EXPIRING_SOON'
+  );
+  const keysNeedingReconcile = licenseKeys.filter(
+    (k) =>
+      (k.reconciliation?.unassignedInstalledCount || 0) > 0 ||
+      (k.reconciliation?.ghostAssignedCount || 0) > 0
   );
 
   const filteredData = data.filter((item) => {
@@ -776,18 +878,36 @@ const SoftwareInventory = () => {
 
     if (!matchesSearch) return false;
 
+    if (categoryFilter === 'PIRACY_RISK') {
+      return (
+        item.complianceStatus === 'CRACK_OR_BLACKLIST' ||
+        item.complianceStatus === 'PIRACY_SUSPECTED' ||
+        (item.piracySuspectedCount || 0) > 0
+      );
+    }
+    if (categoryFilter === 'UNLICENSED_OR_UNMATCHED') {
+      return (
+        item.complianceStatus === 'UNLICENSED_COMMERCIAL' ||
+        item.complianceStatus === 'UNMATCHED_INSTALLS' ||
+        item.complianceStatus === 'OVER_LICENSED'
+      );
+    }
     if (categoryFilter === 'LICENSED') {
-      return item.policy?.category === 'LICENSED';
+      return item.policy?.category === 'LICENSED' || item.isKnownCommercial;
     }
     if (categoryFilter === 'OVER_LICENSED') {
       return (
-        item.policy?.category === 'LICENSED' &&
-        (item.policy?.totalSeats || 0) > 0 &&
-        item.installCount > (item.policy?.totalSeats || 0)
+        item.complianceStatus === 'OVER_LICENSED' ||
+        (item.policy?.category === 'LICENSED' &&
+          (item.policy?.totalSeats || 0) > 0 &&
+          item.installCount > (item.policy?.totalSeats || 0))
       );
     }
     if (categoryFilter === 'BLACKLIST') {
-      return item.policy?.category === 'BLACKLIST';
+      return item.policy?.category === 'BLACKLIST' || item.complianceStatus === 'CRACK_OR_BLACKLIST';
+    }
+    if (categoryFilter === 'FREEWARE') {
+      return item.complianceStatus === 'FREEWARE' || item.policy?.category === 'FREE';
     }
     return true;
   });
@@ -846,95 +966,170 @@ const SoftwareInventory = () => {
         ),
     },
     {
-      title: tr('Phân loại & Bản quyền', 'Category & Licensing', '分類・ライセンス'),
+      title: tr('Phân loại, Bản quyền & Rủi ro lậu', 'Category, License & Piracy Check', '分類・ライセンス・不正判定'),
       key: 'policy',
-      width: 260,
+      width: 310,
       render: (_, record) => {
         const pol = record.policy;
-        if (!pol) {
-          return (
-            <Tag className="m-0 text-gray-500">
-              {tr('Thông thường / Miễn phí', 'Standard / Free', '標準 / 無料')}
-            </Tag>
-          );
-        }
+        const status = record.complianceStatus;
 
-        if (pol.category === 'BLACKLIST') {
+        if (status === 'CRACK_OR_BLACKLIST' || pol?.category === 'BLACKLIST') {
           return (
             <Space direction="vertical" size={2}>
               <Tag color="red" icon={<StopOutlined />} className="m-0 font-semibold">
                 {tr(
-                  'PHẦN MỀM CẤM (BLACKLIST)',
-                  'PROHIBITED (BLACKLIST)',
-                  '禁止ソフト（ブラックリスト）'
+                  'PHẦN MỀM CẤM / CRACK (BLACKLIST)',
+                  'PROHIBITED / CRACK (BLACKLIST)',
+                  '禁止・クラックソフト（BLACKLIST）'
                 )}
               </Tag>
-              {pol.note && <span className="text-[11px] text-red-500">{pol.note}</span>}
+              {(pol?.note || record.complianceReason) && (
+                <span className="text-[11px] text-red-500">{pol?.note || record.complianceReason}</span>
+              )}
             </Space>
           );
         }
 
-        if (pol.category === 'LICENSED') {
-          const seats = pol.totalSeats || 0;
-          if (seats === 0) {
-            return (
-              <div className="flex flex-wrap items-center justify-between gap-1 pr-2">
-                <Tag color="geekblue" icon={<SafetyCertificateOutlined />} className="m-0">
+        if (status === 'PIRACY_SUSPECTED' || (record.piracySuspectedCount || 0) > 0) {
+          return (
+            <Space direction="vertical" size={2}>
+              <Tooltip
+                title={
+                  record.piracyEvidences && record.piracyEvidences.length > 0
+                    ? record.piracyEvidences.join(' | ')
+                    : record.complianceReason
+                }
+              >
+                <Tag color="red" icon={<WarningOutlined />} className="m-0 font-semibold cursor-help">
                   {tr(
-                    'Cần Bản quyền (Chưa nhập Key)',
-                    'License Required (No Key)',
-                    '要ライセンス（キー未登録）'
+                    `🚨 Nghi vấn Crack / Lậu (${record.piracySuspectedCount} máy)`,
+                    `🚨 Suspected Crack / Unlicensed (${record.piracySuspectedCount})`,
+                    `🚨 不正・クラック疑い（${record.piracySuspectedCount}台）`
+                  )}
+                </Tag>
+              </Tooltip>
+              {record.piracyEvidences?.[0] && (
+                <span className="text-[11px] text-red-500 line-clamp-1">{record.piracyEvidences[0]}</span>
+              )}
+            </Space>
+          );
+        }
+
+        if (status === 'UNLICENSED_COMMERCIAL') {
+          return (
+            <div className="flex flex-col gap-1 pr-2">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <Tag color="volcano" icon={<WarningOutlined />} className="m-0 font-semibold">
+                  {tr(
+                    '⚠️ Thương mại — Chưa có Key',
+                    '⚠️ Commercial — No License Key',
+                    '⚠️ 有料ソフト（キー未登録）'
                   )}
                 </Tag>
                 <Button
                   size="small"
                   type="link"
-                  className="p-0 h-auto text-xs font-medium"
-                  onClick={() => handleOpenKeyModal(null, pol.id || undefined, record.name)}
+                  className="p-0 h-auto text-xs font-semibold"
+                  onClick={() => handleOpenKeyModal(null, pol?.id || undefined, record.name)}
                 >
                   {tr('+ Nhập Key', '+ Add Key', '+ キー登録')}
                 </Button>
               </div>
-            );
-          }
+              <span className="text-[11px] text-orange-600">
+                {tr(
+                  `Đang cài ${record.installCount} máy nhưng chưa có bản quyền trong ERP`,
+                  `Installed on ${record.installCount} device(s) without ERP license`,
+                  `${record.installCount}台に導入済ですがERPキーがありません`
+                )}
+              </span>
+            </div>
+          );
+        }
 
-          const isOver = record.installCount > seats;
-          const percent = Math.min(100, Math.round((record.installCount / seats) * 100));
+        if (pol?.category === 'LICENSED') {
+          const seats = pol.totalSeats || 0;
+          const isOver = seats > 0 && record.installCount > seats;
+          const unmatched = record.unassignedInstalledCount || 0;
+          const matched = record.licensedAssignedCount || 0;
+          const percent = seats > 0 ? Math.min(100, Math.round((record.installCount / seats) * 100)) : 100;
 
           return (
-            <div className="w-full pr-2">
-              <div className="flex items-center justify-between text-xs mb-1">
-                <Tag
-                  color={isOver ? 'error' : 'success'}
-                  icon={isOver ? <WarningOutlined /> : <SafetyCertificateOutlined />}
-                  className="m-0"
-                >
-                  {isOver
-                    ? tr(
-                        `Vượt ${record.installCount - seats} máy`,
-                        `Over by ${record.installCount - seats}`,
-                        `${record.installCount - seats}台超過`
-                      )
-                    : tr('Đủ Bản quyền', 'Compliant', 'ライセンス充足')}
-                </Tag>
+            <div className="w-full pr-2 space-y-1">
+              <div className="flex items-center justify-between gap-1 text-xs">
+                {isOver ? (
+                  <Tag color="error" icon={<WarningOutlined />} className="m-0 font-semibold">
+                    {tr(
+                      `Vượt ${record.installCount - seats} bản quyền!`,
+                      `Over by ${record.installCount - seats}!`,
+                      `${record.installCount - seats}台超過！`
+                    )}
+                  </Tag>
+                ) : status === 'UNMATCHED_INSTALLS' && unmatched > 0 ? (
+                  <Tooltip
+                    title={tr(
+                      `Đã gán Key khớp cho ${matched}/${record.installCount} máy; còn ${unmatched} máy đã cài nhưng chưa đối chiếu Key`,
+                      `Matched ${matched}/${record.installCount}; ${unmatched} installed device(s) not linked to a key yet`,
+                      `照合済 ${matched}/${record.installCount}台・未照合 ${unmatched}台`
+                    )}
+                  >
+                    <Tag color="warning" icon={<SyncOutlined />} className="m-0 font-semibold cursor-help">
+                      {tr(
+                        `${unmatched} máy cài chưa khớp Key`,
+                        `${unmatched} unmatched install(s)`,
+                        `${unmatched}台 キー未照合`
+                      )}
+                    </Tag>
+                  </Tooltip>
+                ) : (
+                  <Tag color="success" icon={<SafetyCertificateOutlined />} className="m-0">
+                    {tr('✓ Đủ & Đã khớp Key', '✓ Licensed & Matched', '✓ 準拠・照合済')}
+                  </Tag>
+                )}
                 <span className="font-mono font-semibold text-slate-700">
-                  {record.installCount} / {seats}{' '}
-                  {tr('License', 'Licenses', 'ライセンス')}
+                  {record.installCount} / {seats}
                 </span>
               </div>
               <Progress
                 percent={percent}
                 size="small"
-                status={isOver ? 'exception' : 'normal'}
+                status={isOver ? 'exception' : unmatched > 0 ? 'active' : 'normal'}
                 showInfo={false}
               />
+              {pol.keyCount > 0 && (
+                <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                  <span>
+                    {tr(
+                      `Khớp Key ERP: ${matched}/${record.installCount} máy`,
+                      `Key Matched: ${matched}/${record.installCount}`,
+                      `キー照合: ${matched}/${record.installCount}台`
+                    )}
+                  </span>
+                  {unmatched > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('keys')}
+                      className="text-indigo-600 hover:underline font-medium bg-transparent border-0 p-0 cursor-pointer"
+                    >
+                      {tr('Đối chiếu →', 'Reconcile →', '照合 →')}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         }
 
+        if (status === 'FREEWARE' || pol?.category === 'FREE') {
+          return (
+            <Tag color="green" icon={<CheckCircleOutlined />} className="m-0">
+              {tr('Miễn phí / Mã nguồn mở', 'Freeware / Open Source', '無料 / OSS')}
+            </Tag>
+          );
+        }
+
         return (
-          <Tag color="green">
-            {tr('Miễn phí (Free)', 'Freeware', '無料（Free）')}
+          <Tag className="m-0 text-gray-500">
+            {tr('Chưa phân loại (Bấm ⚙ để gắn nhãn)', 'Unclassified (Click ⚙)', '未分類')}
           </Tag>
         );
       },
@@ -1125,9 +1320,30 @@ const SoftwareInventory = () => {
             {record.assignments?.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1">
                 {record.assignments.slice(0, 3).map((a) => (
-                  <Tag key={a.id} color="blue" className="m-0 text-[10px]">
-                    {a.asset?.name}
-                  </Tag>
+                  <Tooltip
+                    key={a.id}
+                    title={
+                      a.isInstalled
+                        ? tr(
+                            `✓ Đã xác nhận máy này đang cài ${record.policy?.name}${a.installedVersion ? ` (${a.installedVersion})` : ''}${a.localLicenseText ? ` • ${a.localLicenseText}` : ''}`,
+                            `✓ Verified installed on this device`,
+                            `✓ 導入確認済`
+                          )
+                        : tr(
+                            `⚠️ Đã gán Key nhưng Agent CHƯA thấy cài ${record.policy?.name} trên máy này!`,
+                            `⚠️ Assigned but software NOT detected on this device!`,
+                            `⚠️ 割当済ですが導入が検出されていません`
+                          )
+                    }
+                  >
+                    <Tag
+                      color={a.isInstalled === false ? 'error' : 'blue'}
+                      className="m-0 text-[10px] cursor-help"
+                    >
+                      {a.isInstalled === false ? '⚠️ ' : '✓ '}
+                      {a.asset?.name}
+                    </Tag>
+                  </Tooltip>
                 ))}
                 {record.assignments.length > 3 && (
                   <Tag className="m-0 text-[10px]">
@@ -1140,6 +1356,66 @@ const SoftwareInventory = () => {
                 )}
               </div>
             )}
+          </div>
+        );
+      },
+    },
+    {
+      title: tr('Đối chiếu Thực tế (Agent)', 'Live Install Reconciliation', '実導入との自動照合'),
+      key: 'reconciliation',
+      width: 230,
+      render: (_, record) => {
+        const rec = record.reconciliation;
+        if (!rec) return <span className="text-xs text-gray-400">-</span>;
+        return (
+          <div className="flex flex-col gap-1 text-xs">
+            <div className="text-slate-600">
+              {tr('Thực tế đang cài', 'Actually installed', '実導入')}: <b>{rec.installedTotal}</b>{' '}
+              {tr('máy', 'devices', '台')}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {rec.matchedAssignedCount > 0 && (
+                <Tag color="success" className="m-0 text-[11px]">
+                  {tr(`✓ Khớp: ${rec.matchedAssignedCount}`, `✓ Matched: ${rec.matchedAssignedCount}`, `✓ 照合済: ${rec.matchedAssignedCount}`)}
+                </Tag>
+              )}
+              {rec.unassignedInstalledCount > 0 && (
+                <Tooltip
+                  title={
+                    rec.unassignedInstalledAssets.length > 0
+                      ? `${tr('Máy đã cài nhưng chưa gán Key', 'Installed without key', '未割当端末')}: ${rec.unassignedInstalledAssets
+                          .slice(0, 8)
+                          .map((u) => u.name)
+                          .join(', ')}${rec.unassignedInstalledAssets.length > 8 ? '...' : ''}`
+                      : undefined
+                  }
+                >
+                  <Tag color="warning" className="m-0 text-[11px] cursor-help">
+                    {tr(
+                      `🔍 Chưa gán Key: ${rec.unassignedInstalledCount}`,
+                      `🔍 Unassigned: ${rec.unassignedInstalledCount}`,
+                      `🔍 未割当: ${rec.unassignedInstalledCount}`
+                    )}
+                  </Tag>
+                </Tooltip>
+              )}
+              {rec.ghostAssignedCount > 0 && (
+                <Tag color="error" className="m-0 text-[11px]">
+                  {tr(
+                    `⚠️ Gán chưa cài: ${rec.ghostAssignedCount}`,
+                    `⚠️ Not installed: ${rec.ghostAssignedCount}`,
+                    `⚠️ 未導入割当: ${rec.ghostAssignedCount}`
+                  )}
+                </Tag>
+              )}
+              {rec.installedTotal > 0 &&
+                rec.unassignedInstalledCount === 0 &&
+                rec.ghostAssignedCount === 0 && (
+                  <Tag color="cyan" className="m-0 text-[11px]">
+                    {tr('Khớp 100%', '100% Reconciled', '100%照合済')}
+                  </Tag>
+                )}
+            </div>
           </div>
         );
       },
@@ -1198,52 +1474,75 @@ const SoftwareInventory = () => {
     {
       title: tr('Thao tác', 'Actions', '操作'),
       key: 'action',
-      width: 140,
+      width: 195,
       align: 'center',
-      render: (_, record) => (
-        <Space size={4}>
-          <Tooltip
-            title={tr(
-              'Gán / Thu hồi Key trên máy tính',
-              'Assign / revoke key on devices',
-              '端末へのキー割当・回収'
+      render: (_, record) => {
+        const needsReconcile =
+          (record.reconciliation?.unassignedInstalledCount || 0) > 0 ||
+          (record.reconciliation?.ghostAssignedCount || 0) > 0;
+        return (
+          <Space size={4}>
+            {needsReconcile && (
+              <Tooltip
+                title={tr(
+                  `Tự động đối chiếu & gán Key cho ${record.reconciliation?.unassignedInstalledCount || 0} máy đang cài ${record.policy?.name}`,
+                  `Auto-reconcile & assign to installed devices`,
+                  `導入済端末を自動照合・割当`
+                )}
+              >
+                <Button
+                  type="primary"
+                  size="small"
+                  className="bg-emerald-600 hover:!bg-emerald-500 border-none"
+                  loading={autoMatchingKeyId === record.id}
+                  icon={<ThunderboltOutlined />}
+                  onClick={() => handleAutoMatchKey(record, false)}
+                />
+              </Tooltip>
             )}
-          >
-            <Button
-              type="primary"
-              ghost
-              size="small"
-              icon={<DesktopOutlined />}
-              onClick={() => handleOpenAssignModal(record)}
-            />
-          </Tooltip>
-          <Tooltip title={tr('Chỉnh sửa Key', 'Edit key', 'キーを編集')}>
-            <Button
-              type="text"
-              size="small"
-              icon={<EditOutlined className="text-blue-600" />}
-              onClick={() => handleOpenKeyModal(record)}
-            />
-          </Tooltip>
-          <Popconfirm
-            title={tr(
-              'Xóa Key bản quyền này?',
-              'Delete this license key?',
-              'このライセンスキーを削除しますか？'
-            )}
-            onConfirm={() => handleDeleteKey(record.id)}
-            okText={tr('Xóa', 'Delete', '削除')}
-            cancelText={tr('Hủy', 'Cancel', 'キャンセル')}
-          >
-            <Button
-              type="text"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-            />
-          </Popconfirm>
-        </Space>
-      ),
+            <Tooltip
+              title={tr(
+                'Gán / Thu hồi Key trên máy tính',
+                'Assign / revoke key on devices',
+                '端末へのキー割当・回収'
+              )}
+            >
+              <Button
+                type="primary"
+                ghost
+                size="small"
+                icon={<DesktopOutlined />}
+                onClick={() => handleOpenAssignModal(record)}
+              />
+            </Tooltip>
+            <Tooltip title={tr('Chỉnh sửa Key', 'Edit key', 'キーを編集')}>
+              <Button
+                type="text"
+                size="small"
+                icon={<EditOutlined className="text-blue-600" />}
+                onClick={() => handleOpenKeyModal(record)}
+              />
+            </Tooltip>
+            <Popconfirm
+              title={tr(
+                'Xóa Key bản quyền này?',
+                'Delete this license key?',
+                'このライセンスキーを削除しますか？'
+              )}
+              onConfirm={() => handleDeleteKey(record.id)}
+              okText={tr('Xóa', 'Delete', '削除')}
+              cancelText={tr('Hủy', 'Cancel', 'キャンセル')}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -1491,7 +1790,7 @@ const SoftwareInventory = () => {
       title: tr('Phiên bản', 'Version', 'バージョン'),
       dataIndex: 'version',
       key: 'version',
-      width: 130,
+      width: 115,
       render: (t) =>
         t ? (
           <Tag color="geekblue" className="m-0 font-mono text-xs">
@@ -1500,6 +1799,92 @@ const SoftwareInventory = () => {
         ) : (
           <span className="text-gray-400">-</span>
         ),
+    },
+    {
+      title: tr('Đối chiếu Key ERP & Bản quyền', 'License & Key Match', 'ライセンス・キー照合'),
+      key: 'licenseMatch',
+      width: 240,
+      render: (_, record) => {
+        const assigned = record.assignedKeys || [];
+        const localLic = record.localLicense;
+        const pAlerts = record.piracyAlerts || [];
+        const st = record.complianceStatus;
+
+        return (
+          <div className="flex flex-col gap-1">
+            {st === 'PIRACY_SUSPECTED' && (
+              <Tooltip title={pAlerts.map((a) => a.evidence).join(' | ') || localLic?.statusText}>
+                <Tag color="red" icon={<WarningOutlined />} className="m-0 w-fit text-[11px] font-semibold">
+                  {tr('🚨 Nghi vấn Crack / Lậu', '🚨 Suspected Crack', '🚨 クラック疑い')}
+                </Tag>
+              </Tooltip>
+            )}
+
+            {st === 'TRIAL_OR_EXPIRED' && (
+              <Tag color="warning" className="m-0 w-fit text-[11px]">
+                {tr('⚠️ Dùng thử / Hết hạn', '⚠️ Trial / Expired', '⚠️ 試用・期限切れ')}
+              </Tag>
+            )}
+
+            {assigned.length > 0 ? (
+              assigned.map((ak) => (
+                <Tag key={ak.assignmentId} color="success" className="m-0 w-fit text-[11px]">
+                  🔑 <span className="font-mono">{ak.licenseKey}</span>
+                </Tag>
+              ))
+            ) : st === 'UNASSIGNED_KEY' ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <Tag color="volcano" className="m-0 text-[11px]">
+                  {tr('⚠️ Chưa gán Key ERP', '⚠️ No ERP Key', '⚠️ ERPキー未割当')}
+                </Tag>
+                {detailAvailableKeys.length > 0 ? (
+                  <Button
+                    size="small"
+                    type="link"
+                    className="p-0 h-auto text-xs font-semibold"
+                    onClick={() =>
+                      handleAssignFromDrawer(
+                        detailAvailableKeys[0].id,
+                        record.asset.id,
+                        record.asset.name
+                      )
+                    }
+                  >
+                    {tr('+ Gán Key ngay', '+ Assign Key', '+ 今すぐ割当')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="small"
+                    type="link"
+                    className="p-0 h-auto text-xs"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      handleOpenKeyModal(null, detailMatchedPolicy?.id, selectedSoftware);
+                    }}
+                  >
+                    {tr('+ Nhập Key mới', '+ Add Key', '+ キー追加')}
+                  </Button>
+                )}
+              </div>
+            ) : st === 'BLACKLIST' ? (
+              <Tag color="red" className="m-0 w-fit text-[11px]">
+                {tr('🚫 Phần mềm cấm', '🚫 Prohibited', '🚫 禁止ソフト')}
+              </Tag>
+            ) : st === 'FREEWARE' ? (
+              <Tag color="green" className="m-0 w-fit text-[11px]">
+                {tr('✓ Miễn phí', '✓ Freeware', '✓ 無料')}
+              </Tag>
+            ) : null}
+
+            {localLic?.statusText && (
+              <span className="text-[11px] text-slate-500">
+                {tr('Trên máy', 'On PC', '端末状態')}: {localLic.statusText}
+                {localLic.partialKey ? ` (${localLic.partialKey})` : ''}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -1518,13 +1903,24 @@ const SoftwareInventory = () => {
     if (!matchesSearch) return false;
 
     const osLic = asset.customSpecs?.osLicense;
+    const piracyAlerts: any[] = Array.isArray(asset.customSpecs?.piracyAlerts)
+      ? asset.customSpecs.piracyAlerts
+      : [];
     const assignedKeys: any[] = asset.licenseAssignments || [];
     const hasWinKeyAssigned = assignedKeys.some((la) =>
       /Windows/i.test(la.licenseKey?.policy?.name || la.licenseKey?.policy?.matchKeyword || '')
     );
 
+    if (machineLicenseFilter === 'PIRACY_SUSPECTED') {
+      return (
+        piracyAlerts.length > 0 ||
+        osLic?.isSuspectedCrack ||
+        osLic?.status === 'SUSPECTED_CRACK' ||
+        asset.customSpecs?.officeLicense?.isSuspectedCrack
+      );
+    }
     if (machineLicenseFilter === 'WINDOWS_LICENSED') {
-      return osLic?.status === 'LICENSED' || hasWinKeyAssigned;
+      return (osLic?.status === 'LICENSED' && !osLic?.isSuspectedCrack) || hasWinKeyAssigned;
     }
     if (machineLicenseFilter === 'WINDOWS_UNLICENSED') {
       return (
@@ -1638,21 +2034,35 @@ const SoftwareInventory = () => {
             <span className="font-semibold text-slate-800 text-xs">{osName}</span>
             {osLic ? (
               <div className="flex flex-wrap items-center gap-1">
-                <Tag
-                  color={osLic.status === 'LICENSED' ? 'success' : 'warning'}
-                  className="m-0 text-[11px]"
-                >
-                  {osLic.status === 'LICENSED'
-                    ? tr(
-                        `✓ Đã kích hoạt (${osLic.channel || 'Active'})`,
-                        `✓ Activated (${osLic.channel || 'Active'})`,
-                        `✓ 認証済（${osLic.channel || 'Active'}）`
-                      )
-                    : `⚠️ ${
-                        osLic.statusText ||
-                        tr('Chưa kích hoạt', 'Not activated', '未認証')
-                      }`}
-                </Tag>
+                <Tooltip title={osLic.crackEvidence || osLic.statusText || undefined}>
+                  <Tag
+                    color={
+                      osLic.isSuspectedCrack || osLic.status === 'SUSPECTED_CRACK'
+                        ? 'error'
+                        : osLic.status === 'LICENSED'
+                        ? 'success'
+                        : 'warning'
+                    }
+                    className="m-0 text-[11px] font-semibold"
+                  >
+                    {osLic.isSuspectedCrack || osLic.status === 'SUSPECTED_CRACK'
+                      ? tr(
+                          `🚨 Nghi vấn Crack KMS (${osLic.kmsServer || 'Crack'})`,
+                          `🚨 Suspected Crack KMS`,
+                          `🚨 クラックKMS疑い`
+                        )
+                      : osLic.status === 'LICENSED'
+                      ? tr(
+                          `✓ Đã kích hoạt (${osLic.channel || 'Active'})`,
+                          `✓ Activated (${osLic.channel || 'Active'})`,
+                          `✓ 認証済（${osLic.channel || 'Active'}）`
+                        )
+                      : `⚠️ ${
+                          osLic.statusText ||
+                          tr('Chưa kích hoạt', 'Not activated', '未認証')
+                        }`}
+                  </Tag>
+                </Tooltip>
                 {osLic.partialKey && (
                   <Tag className="m-0 font-mono text-[10px]">
                     {tr('Key máy', 'Device key', '端末キー')}: *{osLic.partialKey}
@@ -1694,6 +2104,9 @@ const SoftwareInventory = () => {
       key: 'softwareLicenses',
       render: (_, record) => {
         const offLic = record.customSpecs?.officeLicense;
+        const piracyAlerts: any[] = Array.isArray(record.customSpecs?.piracyAlerts)
+          ? record.customSpecs.piracyAlerts
+          : [];
         const scannedLicenses: any[] = Array.isArray(record.customSpecs?.softwareLicenses)
           ? record.customSpecs.softwareLicenses.filter(
               (s: any) => !/Windows/i.test(s.softwareName || '')
@@ -1703,28 +2116,53 @@ const SoftwareInventory = () => {
 
         return (
           <div className="flex flex-col gap-1.5">
+            {piracyAlerts.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {piracyAlerts.map((pa: any, idx: number) => (
+                  <Tooltip key={idx} title={pa.evidence}>
+                    <Tag color="red" icon={<WarningOutlined />} className="m-0 text-[11px] font-semibold cursor-help">
+                      🚨 {pa.software}: {pa.evidence}
+                    </Tag>
+                  </Tooltip>
+                ))}
+              </div>
+            )}
+
             {scannedLicenses.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1">
-                {scannedLicenses.map((slic: any, idx: number) => (
-                  <Tag
-                    key={idx}
-                    color={slic.status === 'LICENSED' ? 'blue' : 'orange'}
-                    className="m-0 text-[11px]"
-                  >
-                    ✓ <b>{slic.softwareName}</b>: {slic.statusText || slic.status}
-                    {slic.partialKey ? ` (${slic.partialKey})` : ''}
-                  </Tag>
-                ))}
+                {scannedLicenses.map((slic: any, idx: number) => {
+                  const tagColor =
+                    slic.status === 'SUSPECTED_CRACK' || slic.status === 'EXPIRED'
+                      ? 'error'
+                      : slic.status === 'TRIAL' || slic.status === 'WARNING' || slic.status === 'UNLICENSED'
+                      ? 'warning'
+                      : slic.status === 'ACTIVE_UNVERIFIED'
+                      ? 'geekblue'
+                      : 'blue';
+                  return (
+                    <Tag key={idx} color={tagColor} className="m-0 text-[11px]">
+                      {slic.status === 'SUSPECTED_CRACK' ? '🚨 ' : slic.status === 'LICENSED' ? '✓ ' : '• '}
+                      <b>{slic.softwareName}</b>: {slic.statusText || slic.status}
+                      {slic.partialKey ? ` (${slic.partialKey})` : ''}
+                    </Tag>
+                  );
+                })}
               </div>
             ) : (
               offLic && (
                 <div className="flex flex-wrap items-center gap-1">
                   <Tag
-                    color={offLic.status === 'LICENSED' ? 'blue' : 'orange'}
+                    color={
+                      offLic.isSuspectedCrack || offLic.status === 'SUSPECTED_CRACK'
+                        ? 'error'
+                        : offLic.status === 'LICENSED'
+                        ? 'blue'
+                        : 'orange'
+                    }
                     className="m-0 text-[11px]"
                   >
                     {tr('Office trên máy', 'Local Office', '端末のOffice')}:{' '}
-                    {offLic.statusText}
+                    {offLic.statusText || offLic.status}
                     {offLic.partialKey ? ` (*${offLic.partialKey})` : ''}
                   </Tag>
                 </div>
@@ -1733,21 +2171,48 @@ const SoftwareInventory = () => {
 
             {assignedKeys.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
-                {assignedKeys.map((la: any) => (
-                  <Tag
-                    key={la.id}
-                    color="gold"
-                    closable
-                    onClose={(e) => {
-                      e.preventDefault();
-                      handleUnassignKeyFromMachine(la.keyId, record.id);
-                    }}
-                    className="m-0 text-xs py-0.5 px-2"
-                  >
-                    🔑 <b>{la.licenseKey?.policy?.name}</b>:{' '}
-                    <span className="font-mono">{la.licenseKey?.licenseKey}</span>
-                  </Tag>
-                ))}
+                {assignedKeys.map((la: any) => {
+                  const check = isAssetRunningPolicy(record, la.licenseKey?.policy);
+                  const hasSwList = Array.isArray(record.softwares);
+                  return (
+                    <Tooltip
+                      key={la.id}
+                      title={
+                        !hasSwList
+                          ? undefined
+                          : check.installed
+                          ? tr(
+                              `✓ Đã đối chiếu: Máy này ĐANG CÀI ${la.licenseKey?.policy?.name}${check.version ? ` (${check.version})` : ''}`,
+                              `✓ Verified: Software installed on this PC`,
+                              `✓ 導入確認済`
+                            )
+                          : tr(
+                              `⚠️ Cảnh báo lệch: Đã gán Key nhưng Agent CHƯA quét thấy ${la.licenseKey?.policy?.name} trên máy này!`,
+                              `⚠️ Mismatch: Key assigned but software NOT installed on this PC!`,
+                              `⚠️ 不一致：キー割当済ですが未導入です`
+                            )
+                      }
+                    >
+                      <Tag
+                        color={hasSwList && !check.installed ? 'volcano' : 'gold'}
+                        closable
+                        onClose={(e) => {
+                          e.preventDefault();
+                          handleUnassignKeyFromMachine(la.keyId, record.id);
+                        }}
+                        className="m-0 text-xs py-0.5 px-2"
+                      >
+                        🔑 <b>{la.licenseKey?.policy?.name}</b>:{' '}
+                        <span className="font-mono">{la.licenseKey?.licenseKey}</span>
+                        {hasSwList && (
+                          <span className={`ml-1 font-semibold ${check.installed ? 'text-emerald-700' : 'text-red-600'}`}>
+                            {check.installed ? ' [✓ Đã cài]' : ' [⚠️ Chưa cài]'}
+                          </span>
+                        )}
+                      </Tag>
+                    </Tooltip>
+                  );
+                })}
               </div>
             ) : (
               !offLic &&
@@ -1902,23 +2367,39 @@ const SoftwareInventory = () => {
           className="shadow-sm rounded-xl border-l-4 border-l-red-500 cursor-pointer hover:shadow-md transition-all"
           onClick={() => {
             setActiveTab('inventory');
-            setCategoryFilter('BLACKLIST');
+            setCategoryFilter(
+              blacklistInstalledItems.length + piracySuspectedItems.length > 0
+                ? 'PIRACY_RISK'
+                : 'UNLICENSED_OR_UNMATCHED'
+            );
           }}
         >
           <div className="text-xs text-gray-500">
             {tr(
-              'Phần mềm cấm (Blacklist)',
-              'Prohibited Software (Blacklist)',
-              '禁止ソフト（ブラックリスト）'
+              'Nghi vấn Lậu / Crack / Chưa có Key',
+              'Piracy / Crack / Unlicensed',
+              '不正・クラック・未登録'
             )}
           </div>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-2xl font-bold text-red-600">
-              {blacklistInstalledItems.length}
+              {blacklistInstalledItems.length + piracySuspectedItems.length + unlicensedCommercialItems.length}
             </span>
-            {blacklistInstalledItems.length > 0 ? (
+            {blacklistInstalledItems.length + piracySuspectedItems.length > 0 ? (
               <Tag color="error" className="m-0 text-[11px]">
-                {tr('Cần xử lý ngay!', 'Action required!', '要即時対応！')}
+                {tr(
+                  `${blacklistInstalledItems.length + piracySuspectedItems.length} Crack/Cấm!`,
+                  `${blacklistInstalledItems.length + piracySuspectedItems.length} Crack/Banned!`,
+                  `${blacklistInstalledItems.length + piracySuspectedItems.length}件 警告！`
+                )}
+              </Tag>
+            ) : unlicensedCommercialItems.length + unmatchedInstallItems.length > 0 ? (
+              <Tag color="warning" className="m-0 text-[11px]">
+                {tr(
+                  `${unlicensedCommercialItems.length + unmatchedInstallItems.length} thiếu/chưa khớp Key`,
+                  `${unlicensedCommercialItems.length + unmatchedInstallItems.length} unlicensed/unmatched`,
+                  `${unlicensedCommercialItems.length + unmatchedInstallItems.length}件 要確認`
+                )}
               </Tag>
             ) : (
               <Tag color="success" className="m-0 text-[11px]">
@@ -1929,7 +2410,56 @@ const SoftwareInventory = () => {
         </Card>
       </div>
 
-      {/* CẢNH BÁO NẾU CÓ PHẦN MỀM CẤM HOẶC VƯỢT LICENSE */}
+      {/* CẢNH BÁO NẾU CÓ PHẦN MỀM CẤM, CRACK HOẶC KEY CHƯA ĐỐI CHIẾU */}
+      {piracySuspectedItems.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          message={tr(
+            `🚨 Phát hiện nghi vấn Crack / Dùng thử hết hạn trên máy trạm: ${piracySuspectedItems
+              .map((i) => `${i.name} (${i.piracySuspectedCount} máy)`)
+              .join(', ')}`,
+            `🚨 Suspected Crack / Pirated activation detected: ${piracySuspectedItems
+              .map((i) => `${i.name} (${i.piracySuspectedCount})`)
+              .join(', ')}`,
+            `🚨 不正認証・クラックの疑いを検出: ${piracySuspectedItems
+              .map((i) => `${i.name} (${i.piracySuspectedCount}台)`)
+              .join('、')}`
+          )}
+          action={
+            <Button
+              size="small"
+              danger
+              onClick={() => {
+                setActiveTab('inventory');
+                setCategoryFilter('PIRACY_RISK');
+              }}
+            >
+              {tr('Xem chi tiết', 'Review', '詳細確認')}
+            </Button>
+          }
+        />
+      )}
+
+      {keysNeedingReconcile.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={tr(
+            `Có ${keysNeedingReconcile.length} Key bản quyền (${keysNeedingReconcile
+              .map((k) => k.policy?.name)
+              .slice(0, 3)
+              .join(', ')}) có máy đang cài thực tế nhưng chưa đối chiếu gán Key (hoặc gán cho máy chưa cài).`,
+            `${keysNeedingReconcile.length} license key(s) have unmatched installed devices or ghost assignments.`,
+            `${keysNeedingReconcile.length}件のライセンスキーに未照合の導入端末があります。`
+          )}
+          action={
+            <Button size="small" type="primary" onClick={() => setActiveTab('keys')}>
+              {tr('⚡ Đối chiếu Key ngay', '⚡ Reconcile Keys', '⚡ 今すぐ照合')}
+            </Button>
+          }
+        />
+      )}
       {blacklistInstalledItems.length > 0 && (
         <Alert
           type="error"
@@ -2075,11 +2605,27 @@ const SoftwareInventory = () => {
                             ),
                           },
                           {
+                            value: 'PIRACY_RISK',
+                            label: tr(
+                              '🚨 Nghi vấn Crack / Lậu / Cấm',
+                              '🚨 Suspected Crack / Banned',
+                              '🚨 クラック疑い・禁止ソフト'
+                            ),
+                          },
+                          {
+                            value: 'UNLICENSED_OR_UNMATCHED',
+                            label: tr(
+                              '⚠️ Chưa có Key / Chưa khớp Key',
+                              '⚠️ Unlicensed / Unmatched',
+                              '⚠️ キー未登録・未照合'
+                            ),
+                          },
+                          {
                             value: 'LICENSED',
                             label: tr(
-                              '🛡️ Phần mềm có Bản quyền',
-                              '🛡️ Licensed software',
-                              '🛡️ ライセンス管理対象'
+                              '🛡️ Phần mềm Thương mại / Bản quyền',
+                              '🛡️ Commercial / Licensed software',
+                              '🛡️ 有料・ライセンス対象'
                             ),
                           },
                           {
@@ -2096,6 +2642,14 @@ const SoftwareInventory = () => {
                               '🚫 Phần mềm cấm (Blacklist)',
                               '🚫 Prohibited (Blacklist)',
                               '🚫 禁止ソフト（ブラックリスト）'
+                            ),
+                          },
+                          {
+                            value: 'FREEWARE',
+                            label: tr(
+                              '✅ Miễn phí / Mã nguồn mở',
+                              '✅ Freeware / Open Source',
+                              '✅ 無料ソフト / OSS'
                             ),
                           },
                         ]}
@@ -2209,6 +2763,14 @@ const SoftwareInventory = () => {
                               'Tất cả máy tính người dùng',
                               'All user devices',
                               'すべての利用者端末'
+                            ),
+                          },
+                          {
+                            value: 'PIRACY_SUSPECTED',
+                            label: tr(
+                              '🚨 Máy có dấu hiệu Crack / KMS giả / Hosts chặn',
+                              '🚨 Suspected Crack / Fake KMS / Hosts block',
+                              '🚨 クラック・不正認証の疑い端末'
                             ),
                           },
                           {
@@ -2407,7 +2969,7 @@ const SoftwareInventory = () => {
           </div>
         }
         placement="right"
-        width="min(680px, 100vw)"
+        width="min(840px, 100vw)"
         onClose={() => setDrawerOpen(false)}
         open={drawerOpen}
       >
@@ -2837,30 +3399,85 @@ const SoftwareInventory = () => {
           </div>
 
           <Form.Item
-            name="assetIds"
-            label={tr(
-              'Gán Key này cho các máy tính (Tùy chọn)',
-              'Assign Key to Devices (Optional)',
-              'このキーを端末に割り当て（任意）'
-            )}
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev.policyId !== curr.policyId || prev.softwareName !== curr.softwareName
+            }
           >
-            <Select
-              mode="multiple"
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder={tr(
-                'Tìm & chọn máy tính được cấp phát Key này...',
-                'Search & select devices to assign this key...',
-                'このキーを割り当てる端末を検索・選択...'
-              )}
-              options={allAssets.map((a) => ({
-                value: a.id,
-                label: `${a.name} ${a.ipAddress ? `(${a.ipAddress})` : ''} ${
-                  a.domainUser ? `- ${a.domainUser}` : ''
-                }`,
-              }))}
-            />
+            {({ getFieldValue }) => {
+              const chosenPolicyId = getFieldValue('policyId');
+              const chosenSwName = getFieldValue('softwareName') || '';
+              const chosenPol =
+                policies.find((p) => p.id === chosenPolicyId) ||
+                (chosenSwName ? { name: chosenSwName, matchKeyword: chosenSwName } : null);
+
+              const sortedAssetOptions = [...allAssets]
+                .map((a) => {
+                  const chk = chosenPol ? isAssetRunningPolicy(a, chosenPol) : { installed: false };
+                  return { asset: a, installed: chk.installed, version: chk.version };
+                })
+                .sort((x, y) => Number(y.installed) - Number(x.installed));
+
+              const installedCountNow = sortedAssetOptions.filter((x) => x.installed).length;
+
+              return (
+                <>
+                  {chosenPol && installedCountNow > 0 && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      className="mb-3 text-xs"
+                      message={tr(
+                        `🔍 Hệ thống phát hiện ${installedCountNow} máy tính đang cài "${chosenPol.name}".`,
+                        `🔍 Detected ${installedCountNow} device(s) currently running "${chosenPol.name}".`,
+                        `🔍 「${chosenPol.name}」が導入済の端末を ${installedCountNow} 台検出しました。`
+                      )}
+                    />
+                  )}
+
+                  {!editingKey && (
+                    <Form.Item name="autoMatchInstalled" valuePropName="checked" className="mb-2">
+                      <Checkbox>
+                        <span className="text-xs font-medium text-emerald-700">
+                          {tr(
+                            '⚡ Tự động đối chiếu & gán Key này cho các máy đã cài phần mềm nhưng chưa có Key (tối đa theo số Seats)',
+                            '⚡ Auto-reconcile & assign this key to installed devices without a key (up to Max Seats)',
+                            '⚡ 未割当の導入済端末へ自動的に照合・割り当て（最大Seatsまで）'
+                          )}
+                        </span>
+                      </Checkbox>
+                    </Form.Item>
+                  )}
+
+                  <Form.Item
+                    name="assetIds"
+                    label={tr(
+                      'Gán Key này cho các máy tính (Máy đã cài được đẩy lên đầu danh sách)',
+                      'Assign Key to Devices (Installed devices shown first)',
+                      'このキーを端末に割り当て（導入済端末を上位表示）'
+                    )}
+                  >
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      placeholder={tr(
+                        'Tìm & chọn máy tính được cấp phát Key này...',
+                        'Search & select devices to assign this key...',
+                        'このキーを割り当てる端末を検索・選択...'
+                      )}
+                      options={sortedAssetOptions.map(({ asset: a, installed, version }) => ({
+                        value: a.id,
+                        label: `${installed ? '✅ [Đã cài' + (version ? ` ${version}` : '') + '] ' : '⬜ [Chưa cài] '}${a.name} ${a.ipAddress ? `(${a.ipAddress})` : ''} ${
+                          a.domainUser ? `- ${a.domainUser}` : ''
+                        }`,
+                      }))}
+                    />
+                  </Form.Item>
+                </>
+              );
+            }}
           </Form.Item>
 
           <Form.Item name="note" label={tr('Ghi chú', 'Note', '備考')}>
@@ -2898,65 +3515,154 @@ const SoftwareInventory = () => {
         okText={tr('Lưu cấp phát', 'Save Allocation', '割当を保存')}
         cancelText={tr('Hủy', 'Cancel', 'キャンセル')}
       >
-        {assigningKey && (
-          <div className="space-y-3">
-            <div className="bg-slate-50 p-3 rounded-lg border text-xs space-y-1">
-              <div>
-                <b>{tr('Mã Key', 'License Key', 'ライセンスキー')}:</b>{' '}
-                <code className="text-indigo-600 font-mono">
-                  {assigningKey.licenseKey}
-                </code>
-              </div>
-              <div>
-                <b>{tr('Số lượng đã chọn', 'Selected count', '選択数')}:</b>{' '}
-                <Tag
-                  color={
-                    selectedAssetIds.length > assigningKey.maxSeats
-                      ? 'error'
-                      : 'blue'
-                  }
-                >
-                  {selectedAssetIds.length} /{' '}
-                  {tr(
-                    `${assigningKey.maxSeats} máy`,
-                    `${assigningKey.maxSeats} devices`,
-                    `${assigningKey.maxSeats}台`
-                  )}
-                </Tag>
-              </div>
-            </div>
+        {assigningKey && (() => {
+          const installedIdSet = new Set(assigningKey.reconciliation?.installedAssetIds || []);
+          const sortedAssignOptions = [...allAssets]
+            .map((a) => {
+              const chk = isAssetRunningPolicy(a, assigningKey.policy);
+              const isInst = installedIdSet.has(a.id) || chk.installed;
+              return { asset: a, installed: isInst, version: chk.version };
+            })
+            .sort((x, y) => Number(y.installed) - Number(x.installed));
 
-            <div>
-              <div className="text-xs font-medium text-gray-600 mb-1">
-                {tr(
-                  'Chọn danh sách máy tính sử dụng Key này:',
-                  'Select devices using this key:',
-                  'このキーを使用する端末を選択してください：'
-                )}
+          const unassignedInstalled = assigningKey.reconciliation?.unassignedInstalledAssets || [];
+          const ghostSelectedCount = selectedAssetIds.filter(
+            (id) => !sortedAssignOptions.find((x) => x.asset.id === id)?.installed
+          ).length;
+
+          return (
+            <div className="space-y-3">
+              <div className="bg-slate-50 p-3 rounded-lg border text-xs space-y-1.5">
+                <div>
+                  <b>{tr('Mã Key', 'License Key', 'ライセンスキー')}:</b>{' '}
+                  <code className="text-indigo-600 font-mono">{assigningKey.licenseKey}</code>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    <b>{tr('Đã chọn', 'Selected', '選択数')}:</b>{' '}
+                    <Tag color={selectedAssetIds.length > assigningKey.maxSeats ? 'error' : 'blue'}>
+                      {selectedAssetIds.length} / {assigningKey.maxSeats} {tr('máy', 'seats', '台')}
+                    </Tag>
+                  </span>
+                  {assigningKey.reconciliation && (
+                    <>
+                      <Tag color="cyan" className="m-0">
+                        {tr(
+                          `Thực tế đang cài: ${assigningKey.reconciliation.installedTotal} máy`,
+                          `Installed: ${assigningKey.reconciliation.installedTotal}`,
+                          `実導入: ${assigningKey.reconciliation.installedTotal}台`
+                        )}
+                      </Tag>
+                      {unassignedInstalled.length > 0 && (
+                        <Tag color="warning" className="m-0">
+                          {tr(
+                            `Chưa gán Key: ${unassignedInstalled.length} máy`,
+                            `Unassigned: ${unassignedInstalled.length}`,
+                            `未割当: ${unassignedInstalled.length}台`
+                          )}
+                        </Tag>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Nút tự động đối chiếu nhanh */}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {unassignedInstalled.length > 0 && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      className="bg-emerald-600 hover:!bg-emerald-500 border-none"
+                      icon={<ThunderboltOutlined />}
+                      onClick={() => {
+                        const existing = new Set(selectedAssetIds);
+                        const slots = Math.max(0, assigningKey.maxSeats - existing.size);
+                        const toAdd = unassignedInstalled
+                          .map((u) => u.id)
+                          .filter((id) => !existing.has(id))
+                          .slice(0, slots);
+                        if (toAdd.length === 0) {
+                          message.warning(tr('Key đã đủ giới hạn số Seats!', 'Key reached max seats!', '上限に達しています'));
+                          return;
+                        }
+                        setSelectedAssetIds([...selectedAssetIds, ...toAdd]);
+                        message.success(
+                          tr(
+                            `Đã tự động chọn thêm ${toAdd.length} máy đang cài ${assigningKey.policy?.name}!`,
+                            `Added ${toAdd.length} installed device(s)!`,
+                            `導入済端末 ${toAdd.length}台を自動選択しました！`
+                          )
+                        );
+                      }}
+                    >
+                      {tr(
+                        `Chọn nhanh máy đã cài chưa có Key (+${Math.min(unassignedInstalled.length, Math.max(0, assigningKey.maxSeats - selectedAssetIds.length))})`,
+                        `Auto-select installed devices`,
+                        `導入済端末を自動選択`
+                      )}
+                    </Button>
+                  )}
+
+                  {ghostSelectedCount > 0 && (
+                    <Button
+                      size="small"
+                      danger
+                      onClick={() => {
+                        const kept = selectedAssetIds.filter((id) =>
+                          sortedAssignOptions.find((x) => x.asset.id === id)?.installed
+                        );
+                        setSelectedAssetIds(kept);
+                        message.info(
+                          tr(
+                            `Đã bỏ chọn ${ghostSelectedCount} máy chưa cài ${assigningKey.policy?.name}`,
+                            `Removed ${ghostSelectedCount} uninstalled device(s)`,
+                            `未導入端末 ${ghostSelectedCount}台を解除しました`
+                          )
+                        );
+                      }}
+                    >
+                      {tr(
+                        `Bỏ chọn ${ghostSelectedCount} máy chưa cài`,
+                        `Remove ${ghostSelectedCount} uninstalled`,
+                        `未導入 ${ghostSelectedCount}台を解除`
+                      )}
+                    </Button>
+                  )}
+                </div>
               </div>
-              <Select
-                mode="multiple"
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                className="w-full"
-                placeholder={tr(
-                  'Gõ tên máy (Hostname), IP hoặc User để chọn...',
-                  'Type hostname, IP, or user to select...',
-                  'ホスト名、IP、または利用者名を入力して選択...'
-                )}
-                value={selectedAssetIds}
-                onChange={setSelectedAssetIds}
-                options={allAssets.map((a) => ({
-                  value: a.id,
-                  label: `${a.name} ${a.ipAddress ? `(${a.ipAddress})` : ''} ${
-                    a.domainUser ? `- ${a.domainUser}` : ''
-                  }`,
-                }))}
-              />
+
+              <div>
+                <div className="text-xs font-medium text-gray-600 mb-1">
+                  {tr(
+                    'Chọn danh sách máy tính sử dụng Key này (Máy ĐÃ CÀI phần mềm được xếp ở trên cùng):',
+                    'Select devices using this key (Installed devices appear first):',
+                    'このキーを使用する端末を選択してください（導入済端末を上位表示）：'
+                  )}
+                </div>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  className="w-full"
+                  placeholder={tr(
+                    'Gõ tên máy (Hostname), IP hoặc User để chọn...',
+                    'Type hostname, IP, or user to select...',
+                    'ホスト名、IP、または利用者名を入力して選択...'
+                  )}
+                  value={selectedAssetIds}
+                  onChange={setSelectedAssetIds}
+                  options={sortedAssignOptions.map(({ asset: a, installed, version }) => ({
+                    value: a.id,
+                    label: `${installed ? '✅ [Đã cài' + (version ? ` ${version}` : '') + '] ' : '⚠️ [Chưa cài] '}${a.name} ${a.ipAddress ? `(${a.ipAddress})` : ''} ${
+                      a.domainUser ? `- ${a.domainUser}` : ''
+                    }`,
+                  }))}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* MODAL GÁN NHANH KEY CHO 1 MÁY NGƯỜI DÙNG */}
@@ -3029,15 +3735,23 @@ const SoftwareInventory = () => {
                 )}
                 value={selectedKeyIdForAsset}
                 onChange={setSelectedKeyIdForAsset}
-                options={licenseKeys
+                options={[...licenseKeys]
                   .filter((k) => k.remainingSeats > 0)
-                  .map((k) => ({
+                  .map((k) => {
+                    const chk = isAssetRunningPolicy(quickAssignAsset, k.policy);
+                    const installed =
+                      chk.installed ||
+                      Boolean(k.reconciliation?.installedAssetIds?.includes(quickAssignAsset.id));
+                    return { k, installed };
+                  })
+                  .sort((a, b) => Number(b.installed) - Number(a.installed))
+                  .map(({ k, installed }) => ({
                     value: k.id,
-                    label: tr(
+                    label: `${installed ? '✅ [Máy ĐÃ CÀI] ' : '⚠️ [Máy chưa cài] '}${tr(
                       `${k.policy?.name} — Key: ${k.licenseKey} (Còn trống ${k.remainingSeats}/${k.maxSeats} máy)`,
                       `${k.policy?.name} — Key: ${k.licenseKey} (${k.remainingSeats}/${k.maxSeats} available)`,
                       `${k.policy?.name} — キー: ${k.licenseKey}（空き ${k.remainingSeats}/${k.maxSeats}台）`
-                    ),
+                    )}`,
                   }))}
               />
               {licenseKeys.length === 0 && (

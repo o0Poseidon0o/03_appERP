@@ -1,6 +1,6 @@
 # =============================================================================
-# TOWA ITAM AGENT - V3.22 (MULTI-WINDOWS: WINDOWS 7 PS 2.0 -> WINDOWS 11 PS 5.1+)
-# Features: Win7/PS2.0 + Hardware Health (CPU/RAM/SMART Disk) + Multi-Software License Scan
+# TOWA ITAM AGENT - V3.23 (MULTI-WINDOWS: WINDOWS 7 PS 2.0 -> WINDOWS 11 PS 5.1+)
+# Features: Win7/PS2.0 + S.M.A.R.T Disk + Piracy/Crack Detection + Real Kaspersky/Win/Office License
 # =============================================================================
 
 # --- 1. CẤU HÌNH (Tự động ưu tiên đọc file agent.conf nếu có - hỗ trợ cả LAN & VPS HTTPS) ---
@@ -1385,22 +1385,108 @@ try {
     } catch {}
     Write-Host " OK ($overallHealthStatus)" -ForegroundColor Green
 
-    # H2. QUÉT BẢN QUYỀN WINDOWS, OFFICE & CÁC PHẦN MỀM ĐƯỢC CÀI TRÊN MÁY
-    Write-Host "[8/8] Quet ban quyen Windows, Office & Phan mem tren may..." -NoNewline
+    # H2. QUÉT BẢN QUYỀN THẬT WINDOWS, OFFICE, KASPERSKY & PHÁT HIỆN DẤU HIỆU CRACK / LẬU (V3.23)
+    Write-Host "[8/8] Quet ban quyen & phat hien crack (Windows, Office, Kaspersky)..." -NoNewline
     $osLicenseInfo = @{
-        productName = [string]$os.Caption
+        productName = if ($os -and $os.Caption) { [string]$os.Caption } else { [string]$osName }
         status      = "UNLICENSED"
+        statusText  = "Chua kich hoat (Unlicensed)"
         channel     = "UNKNOWN"
         partialKey  = ""
         oemKey      = ""
+        kmsServer   = ""
+        isSuspectedCrack = $false
+        crackEvidence    = ""
     }
     $officeLicenseInfo = $null
     $detectedSoftwareLicenses = @()
+    $piracyAlerts = @()
+
+    # Danh sách máy chủ KMS công cộng / Crack phổ biến & dấu hiệu dịch vụ/file Crack trên Windows
+    $piratedKmsRegex = "(127\.0\.0\.|localhost|msguides|digiboy\.ir|lotro\.cc|loli\.best|03k\.org|chinancce|kms\.cangshui|e8\.us\.to|s8\.uk\.to|kms\.v0v\.bid|kms\.moeyuuko|kms\.shuax|10\.3\.0\.1|172\.16\.0\.)"
+    $crackIndicators = @()
+
+    try {
+        # Kiểm tra dịch vụ crack phổ biến (KMSpico / AutoPico / KMSAuto / Service_KMS / KMSELDI)
+        $crackSvcs = @(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "^(Service_KMS|KMSELDI|KMSAuto|AutoPico|KMSServerService|SppExtComObjPatcher|WinDivert)" })
+        foreach ($cs in $crackSvcs) {
+            $crackIndicators += "Dich vu Crack: $($cs.Name) ($($cs.Status))"
+        }
+        # Kiểm tra DLL hook crack Windows/Office (SppExtComObjHook / SECOH-QAD / Ohook)
+        $crackFiles = @(
+            "$env:SystemRoot\System32\SppExtComObjHook.dll",
+            "$env:SystemRoot\SECOH-QAD.dll",
+            "$env:SystemRoot\SECOH-QAD.exe",
+            "$env:ProgramFiles\KMSpico\AutoPico.exe",
+            "${env:ProgramFiles(x86)}\KMSpico\AutoPico.exe",
+            "$env:SystemRoot\System32\sppc.dll"
+        )
+        foreach ($cfPath in $crackFiles) {
+            if ($cfPath -and (Test-Path $cfPath)) {
+                $crackIndicators += "File Crack: $(Split-Path -Leaf $cfPath)"
+            }
+        }
+        # Kiểm tra Scheduled Task tự gia hạn KMS lậu
+        try {
+            $schOut = & schtasks.exe /Query /FO LIST 2>$null
+            if ($schOut) {
+                $matchedTasks = @($schOut | Where-Object { $_ -match "TaskName:.*(AutoPico|KMSAuto|KMS_VL_ALL|HEU_KMS|MAS_|Renewal_KMS)" })
+                foreach ($mt in $matchedTasks) {
+                    $crackIndicators += "Tac vu Crack: $($mt.Trim())"
+                }
+            }
+        } catch {}
+    } catch {}
+
+    if ($crackIndicators.Count -gt 0) {
+        $piracyAlerts += @{
+            software = "Windows / Microsoft Office"
+            severity = "HIGH"
+            type     = "CRACK_TOOL"
+            evidence = ($crackIndicators -join "; ")
+        }
+    }
+
+    # Kiểm tra file hosts chặn máy chủ bản quyền (Adobe, Kaspersky, Autodesk, IDM, Corel...)
+    try {
+        $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+        if (Test-Path $hostsPath) {
+            $hostsLines = @(Get-Content -Path $hostsPath -ErrorAction SilentlyContinue | Where-Object { $_ -and -not $_.Trim().StartsWith("#") })
+            $hostsRules = @(
+                @{ Software = "Adobe Creative Cloud / Photoshop"; Pattern = "(adobe\.io|adobelm|activate\.adobe|lmlicenses\.wip4\.adobe|ic\.adobe\.io)" },
+                @{ Software = "Kaspersky"; Pattern = "(activation\.kaspersky|kaspersky\.com)" },
+                @{ Software = "Autodesk AutoCAD"; Pattern = "(autodesk\.com|genuine-software\.autodesk)" },
+                @{ Software = "Internet Download Manager (IDM)"; Pattern = "(internetdownloadmanager\.com|tonec\.com)" },
+                @{ Software = "CorelDRAW"; Pattern = "(corel\.com|iws\.corel)" }
+            )
+            foreach ($hr in $hostsRules) {
+                $hit = @($hostsLines | Where-Object { $_ -match $hr.Pattern })
+                if ($hit.Count -gt 0) {
+                    $piracyAlerts += @{
+                        software = $hr.Software
+                        severity = "HIGH"
+                        type     = "HOSTS_BLOCK"
+                        evidence = "File hosts chan may chu kich hoat ban quyen ($($hit.Count) dong)"
+                    }
+                }
+            }
+        }
+    } catch {}
+
+    # Đọc KMS Server đăng ký trong Registry (để phân biệt KMS công ty hợp lệ vs KMS crack công cộng)
+    $regWinKms = ""
+    try {
+        $sppReg = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform" -ErrorAction SilentlyContinue
+        if ($sppReg -and $sppReg.KeyManagementServiceName) { $regWinKms = ([string]$sppReg.KeyManagementServiceName).Trim() }
+    } catch {}
 
     try {
         $sls = @(Get-WmiObject SoftwareLicensingService -ErrorAction SilentlyContinue)[0]
         if ($sls -and $sls.OA3xOriginalProductKey) {
             $osLicenseInfo.oemKey = ([string]$sls.OA3xOriginalProductKey).Trim()
+        }
+        if (-not $regWinKms -and $sls -and $sls.KeyManagementServiceMachine) {
+            $regWinKms = ([string]$sls.KeyManagementServiceMachine).Trim()
         }
 
         $licProducts = @(Get-WmiObject SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL" -ErrorAction SilentlyContinue)
@@ -1408,29 +1494,68 @@ try {
             if ($null -eq $lp -or -not $lp.Name) { continue }
             $lpName = [string]$lp.Name
             $lpDesc = [string]$lp.Description
-            $lpStatus = if ($lp.LicenseStatus -eq 1) { "LICENSED" } else { "UNLICENSED" }
-            $lpStatusText = if ($lp.LicenseStatus -eq 1) { "Da kich hoat (Licensed)" } elseif ($lp.LicenseStatus -eq 2 -or $lp.LicenseStatus -eq 3) { "Dung thu (Grace/Trial)" } else { "Chua kich hoat (Unlicensed)" }
-            $lpKey = if ($lp.PartialProductKey) { ([string]$lp.PartialProductKey).Trim() } else { "" }
+            $lpKey  = if ($lp.PartialProductKey) { ([string]$lp.PartialProductKey).Trim() } else { "" }
+            $lpKmsHost = ""
+            try { if ($lp.KeyManagementServiceMachine) { $lpKmsHost = ([string]$lp.KeyManagementServiceMachine).Trim() } } catch {}
+            if (-not $lpKmsHost -and $lpDesc -match "KMS") { $lpKmsHost = $regWinKms }
 
             $channel = "RETAIL"
             if ($lpDesc -match "OEM") { $channel = "OEM" }
             elseif ($lpDesc -match "VOLUME_KMSCLIENT|KMS") { $channel = "VOLUME_KMS" }
             elseif ($lpDesc -match "VOLUME_MAK|MAK") { $channel = "VOLUME_MAK" }
 
+            $lpStatus = if ($lp.LicenseStatus -eq 1) { "LICENSED" } elseif ($lp.LicenseStatus -eq 2 -or $lp.LicenseStatus -eq 3) { "TRIAL" } else { "UNLICENSED" }
+            $lpStatusText = if ($lp.LicenseStatus -eq 1) { "Da kich hoat ($channel)" } elseif ($lp.LicenseStatus -eq 2 -or $lp.LicenseStatus -eq 3) { "Dung thu / Gia han (Grace)" } else { "Chua kich hoat (Unlicensed)" }
+
+            # Kiểm tra dấu hiệu Crack KMS / Ohook trên sản phẩm này
+            $isSuspect = $false
+            $suspectReason = ""
+            if ($channel -eq "VOLUME_KMS") {
+                if ($lpKmsHost -and $lpKmsHost -match $piratedKmsRegex) {
+                    $isSuspect = $true
+                    $suspectReason = "Kich hoat qua may chu KMS cong cong/crack ($lpKmsHost)"
+                } elseif ($crackIndicators.Count -gt 0) {
+                    $isSuspect = $true
+                    $suspectReason = "KMS kem dau hieu cong cu Crack ($($crackIndicators[0]))"
+                }
+            } elseif ($crackIndicators.Count -gt 0 -and ($lpName -match "Office" -and ($crackIndicators -join " ") -match "sppc\.dll")) {
+                $isSuspect = $true
+                $suspectReason = "Phat hien Ohook DLL crack Office"
+            }
+
+            if ($isSuspect) {
+                $lpStatus = "SUSPECTED_CRACK"
+                $lpStatusText = "Nghi van Crack/Lau: $suspectReason"
+                $piracyAlerts += @{
+                    software = $lpName
+                    severity = "HIGH"
+                    type     = "FAKE_KMS"
+                    evidence = $suspectReason
+                }
+            }
+
             if ($lpName -match "Windows" -or ([string]$lp.ApplicationId) -eq "55c92734-d682-4d71-983e-d6ec3f16059f") {
-                if ($osLicenseInfo.status -ne "LICENSED" -or $lpStatus -eq "LICENSED") {
-                    $osLicenseInfo.productName = $lpName
-                    $osLicenseInfo.status      = $lpStatus
-                    $osLicenseInfo.channel     = $channel
-                    $osLicenseInfo.partialKey  = $lpKey
+                if ($osLicenseInfo.status -ne "LICENSED" -or $lpStatus -eq "LICENSED" -or $lpStatus -eq "SUSPECTED_CRACK") {
+                    $osLicenseInfo.productName      = $lpName
+                    $osLicenseInfo.status           = $lpStatus
+                    $osLicenseInfo.statusText       = $lpStatusText
+                    $osLicenseInfo.channel          = $channel
+                    $osLicenseInfo.partialKey       = $lpKey
+                    $osLicenseInfo.kmsServer        = $lpKmsHost
+                    $osLicenseInfo.isSuspectedCrack = $isSuspect
+                    $osLicenseInfo.crackEvidence    = $suspectReason
                 }
             } elseif ($lpName -match "Office|Visio|Project") {
-                if ($null -eq $officeLicenseInfo -or $lpStatus -eq "LICENSED") {
+                if ($null -eq $officeLicenseInfo -or $lpStatus -eq "LICENSED" -or $lpStatus -eq "SUSPECTED_CRACK") {
                     $officeLicenseInfo = @{
-                        productName = $lpName
-                        status      = $lpStatus
-                        channel     = $channel
-                        partialKey  = $lpKey
+                        productName      = $lpName
+                        status           = $lpStatus
+                        statusText       = $lpStatusText
+                        channel          = $channel
+                        partialKey       = $lpKey
+                        kmsServer        = $lpKmsHost
+                        isSuspectedCrack = $isSuspect
+                        crackEvidence    = $suspectReason
                     }
                 }
             }
@@ -1441,25 +1566,98 @@ try {
                 statusText   = $lpStatusText
                 channel      = $channel
                 partialKey   = if ($lpKey) { "*****-$lpKey" } else { "" }
+                kmsServer    = $lpKmsHost
                 source       = "WMI_SPP"
             }
         }
     } catch {}
 
-    # Quét trạng thái bảo vệ & bản quyền Kaspersky trên máy (nếu có cài Kaspersky)
+    # Quét trạng thái bản quyền THẬT của Kaspersky (đọc trực tiếp avp.com LICENSE + Service)
     try {
         $hasKaspersky = $softwareList | Where-Object { $_.Name -match "Kaspersky" } | Select-Object -First 1
         $kaspService  = @(Get-Service -Name "AVP*","kes*","klnagent" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })[0]
         if ($hasKaspersky -or $kaspService) {
-            $kaspStatus = if ($kaspService) { "LICENSED" } else { "WARNING" }
-            $kaspText   = if ($kaspService) { "Dang bao ve (Service Running)" } else { "Da cai nhung Dich vu dang tat" }
+            $kaspStatus = if ($kaspService) { "ACTIVE_UNVERIFIED" } else { "WARNING" }
+            $kaspText   = if ($kaspService) { "Da cai & dang chay (Can doi chieu Key ERP)" } else { "Da cai nhung Dich vu dang tat" }
+            $kaspChannel = "ENDPOINT_AGENT"
+            $kaspKeyInfo = if ($hasKaspersky -and $hasKaspersky.Version) { "v$($hasKaspersky.Version)" } else { "" }
+            $kaspExpDate = ""
+
+            # Thử đọc thông tin bản quyền thực từ avp.com (Kaspersky Endpoint Security / Standard / Plus)
+            $avpPaths = @()
+            foreach ($baseDir in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+                if ($baseDir) {
+                    $klRoot = Join-Path $baseDir "Kaspersky Lab"
+                    if (Test-Path $klRoot) {
+                        $foundAvp = @(Get-ChildItem -Path $klRoot -Filter "avp.com" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1)
+                        foreach ($fa in $foundAvp) { $avpPaths += $fa.FullName }
+                    }
+                }
+            }
+
+            if ($avpPaths.Count -gt 0) {
+                try {
+                    $avpExe = $avpPaths[0]
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = $avpExe
+                    $psi.Arguments = "LICENSE"
+                    $psi.RedirectStandardOutput = $true
+                    $psi.RedirectStandardError = $true
+                    $psi.UseShellExecute = $false
+                    $psi.CreateNoWindow = $true
+                    $proc = [System.Diagnostics.Process]::Start($psi)
+                    if ($proc -and $proc.WaitForExit(5000)) {
+                        $licOut = $proc.StandardOutput.ReadToEnd()
+                        if ($licOut) {
+                            if ($licOut -match "(?i)(Expired|Het han|Blocked|Blacklisted)") {
+                                $kaspStatus = "EXPIRED"
+                                $kaspText = "Ban quyen Kaspersky DA HET HAN / BI CHAN"
+                                $piracyAlerts += @{
+                                    software = "Kaspersky Endpoint Security"
+                                    severity = "MEDIUM"
+                                    type     = "TRIAL_OR_EXPIRED"
+                                    evidence = "avp.com bao ban quyen da het han hoac bi chan"
+                                }
+                            } elseif ($licOut -match "(?i)(Trial|Evaluation|Dung thu)") {
+                                $kaspStatus = "TRIAL"
+                                $kaspText = "Dang dung ban Dung thu (Trial) - Chua nhap Key thuong mai"
+                                $piracyAlerts += @{
+                                    software = "Kaspersky Endpoint Security"
+                                    severity = "MEDIUM"
+                                    type     = "TRIAL_OR_EXPIRED"
+                                    evidence = "Kaspersky dang chay ban Trial (chua kich hoat ban quyen cong ty)"
+                                }
+                            } elseif ($licOut -match "(?i)(No active|Not activated|Missing|Khong co)") {
+                                $kaspStatus = "UNLICENSED"
+                                $kaspText = "Chua kich hoat ban quyen Kaspersky"
+                            } elseif ($licOut -match "(?i)(Active|Valid|Commercial|Subscription)") {
+                                $kaspStatus = "LICENSED"
+                                $kaspText = "Ban quyen Kaspersky dang hoat dong"
+                            }
+
+                            if ($licOut -match "(?i)(Expiration date|Expires|Valid until)[^0-9]*([0-9]{2,4}[./-][0-9]{2}[./-][0-9]{2,4})") {
+                                $kaspExpDate = $matches[2]
+                                $kaspText = "$kaspText (HSD: $kaspExpDate)"
+                            }
+                            if ($licOut -match "(?i)(Key|License|Serial)[^A-Z0-9]*([A-Z0-9]{4,8}-[A-Z0-9]{4,8}-[A-Z0-9]{4,8})") {
+                                $kaspKeyInfo = $matches[2]
+                            }
+                            $kaspChannel = "AVP_CLI"
+                        }
+                    } else {
+                        try { $proc.Kill() } catch {}
+                    }
+                } catch {}
+            }
+
             $detectedSoftwareLicenses += @{
                 softwareName = if ($hasKaspersky) { [string]$hasKaspersky.Name } else { "Kaspersky Endpoint Security" }
                 status       = $kaspStatus
                 statusText   = $kaspText
-                channel      = "ENDPOINT_AGENT"
-                partialKey   = if ($hasKaspersky -and $hasKaspersky.Version) { "v$($hasKaspersky.Version)" } else { "" }
-                source       = "SERVICE_CHECK"
+                channel      = $kaspChannel
+                partialKey   = $kaspKeyInfo
+                expiredAt    = $kaspExpDate
+                source       = "KASPERSKY_CHECK"
             }
         }
     } catch {}
@@ -1476,13 +1674,23 @@ try {
                         if ($props -and ($props.SerialNumber -or $props.ProductName)) {
                             $sn = [string]$props.SerialNumber
                             if ($sn -and $sn -ne "000-00000000") {
+                                # Kiểm tra Serial mặc định thường dùng để crack AutoCAD (666-69696969, 667-98989898, 400-45454545)
+                                $isCrackSn = ($sn -match "^(666-69696969|667-98989898|400-45454545|066-66666666)$")
                                 $detectedSoftwareLicenses += @{
                                     softwareName = if ($props.ProductName) { [string]$props.ProductName } else { "Autodesk AutoCAD" }
-                                    status       = "LICENSED"
-                                    statusText   = "Co Serial tren may"
+                                    status       = if ($isCrackSn) { "SUSPECTED_CRACK" } else { "LICENSED" }
+                                    statusText   = if ($isCrackSn) { "Nghi van Crack (Serial mau crack: $sn)" } else { "Co Serial tren may" }
                                     channel      = if ($props.StandaloneNetworkType -eq 1) { "STANDALONE" } else { "VOLUME" }
                                     partialKey   = $sn
                                     source       = "REGISTRY"
+                                }
+                                if ($isCrackSn) {
+                                    $piracyAlerts += @{
+                                        software = if ($props.ProductName) { [string]$props.ProductName } else { "Autodesk AutoCAD" }
+                                        severity = "HIGH"
+                                        type     = "CRACK_TOOL"
+                                        evidence = "Serial AutoCAD trung ma crack pho bien ($sn)"
+                                    }
                                 }
                                 break
                             }
@@ -1493,7 +1701,7 @@ try {
         }
     } catch {}
 
-    Write-Host " OK ($($osLicenseInfo.status), $($detectedSoftwareLicenses.Count) licenses)" -ForegroundColor Green
+    Write-Host " OK ($($osLicenseInfo.status), $($detectedSoftwareLicenses.Count) licenses, $($piracyAlerts.Count) alerts)" -ForegroundColor Green
 
     # I. GỬI DỮ LIỆU (HỖ TRỢ CẢ POWERSHELL 2.0 WINDOWS 7 & POWERSHELL 5.1 WINDOWS 10/11)
     $hostNameStr = if ($comp -and $comp.Name) { [string]$comp.Name } else { $env:COMPUTERNAME }
@@ -1516,6 +1724,7 @@ try {
         osLicense        = $osLicenseInfo
         officeLicense    = $officeLicenseInfo
         softwareLicenses = $detectedSoftwareLicenses
+        piracyAlerts     = $piracyAlerts
         hardwareHealth   = $hardwareHealth
         
         disks        = $diskList
