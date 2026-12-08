@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   Table, Card, Button, Input, Tag, Space, 
   Modal, Form, Select, Tooltip, Popconfirm, 
-  App as AntdApp, Avatar, Divider, Checkbox, Tabs, Row, Col
+  App as AntdApp, Avatar, Divider, Checkbox, Tabs, Row, Col, Upload, Alert
 } from 'antd';
 import { 
   PlusOutlined, SearchOutlined, EditOutlined, 
   DeleteOutlined, ReloadOutlined, KeyOutlined, SafetyCertificateOutlined, UserOutlined,
-  GlobalOutlined, FileExcelOutlined
+  GlobalOutlined, FileExcelOutlined, UploadOutlined, DownloadOutlined, InboxOutlined,
+  CheckCircleOutlined, CloseCircleOutlined
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
@@ -15,6 +16,7 @@ import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useHasPermission } from '../../hooks/useHasPermission';
+import { parseFirstSheetRows, pickCellValue } from '../../utils/excelImportHelper';
 
 // --- INTERFACE ---
 interface User {
@@ -35,6 +37,29 @@ interface PermissionItem {
   id: string;
   name: string;
   module: string;
+}
+
+interface ParsedUserRow {
+  rowNumber: number;
+  id: string;
+  fullName: string;
+  email: string;
+  password: string;
+  department: string;
+  factory: string;
+  role: string;
+  isActive: string;
+  error?: string;
+}
+
+interface ImportUsersResult {
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  departmentsCreated: number;
+  factoriesCreated: number;
+  errors: Array<{ row: number; id: string; reason: string }>;
 }
 
 const UserManagement: React.FC = () => {
@@ -59,6 +84,17 @@ const UserManagement: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [searchText, setSearchText] = useState('');
+
+  // Excel Import State
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importRows, setImportRows] = useState<ParsedUserRow[]>([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [defaultImportPwd, setDefaultImportPwd] = useState('123456');
+  const [updateExistingUsers, setUpdateExistingUsers] = useState(false);
+  const [autoCreateOrg, setAutoCreateOrg] = useState(true);
+  const [autoGenerateEmail, setAutoGenerateEmail] = useState(true);
+  const [importingUsers, setImportingUsers] = useState(false);
+  const [importUsersResult, setImportUsersResult] = useState<ImportUsersResult | null>(null);
   
   const [form] = Form.useForm();
 
@@ -172,6 +208,187 @@ const UserManagement: React.FC = () => {
     message.success(tr(`Đã xuất ${filtered.length} nhân sự ra file Excel!`, `Exported ${filtered.length} users to Excel!`, `${filtered.length}件の社員データをExcelに出力しました。`));
   };
 
+  const handleDownloadUserTemplate = () => {
+    const sampleDept = deptList[0]?.name || 'Phòng IT';
+    const sampleFactory = factoryList[0]?.name || 'Trụ sở chính';
+    const sampleRole = rolesList.find((r) => r.id === 'ROLE-USER')?.name || 'Nhân viên';
+
+    const sampleRows = [
+      {
+        'Mã NV': 'NV001',
+        'Họ và tên': 'Nguyễn Văn An',
+        'Email': 'an.nguyen@congty.com',
+        'Mật khẩu': '',
+        'Phòng ban': sampleDept,
+        'Nhà máy / Chi nhánh': sampleFactory,
+        'Vai trò': sampleRole,
+        'Trạng thái': 'Hoạt động',
+      },
+      {
+        'Mã NV': 'NV002',
+        'Họ và tên': 'Trần Thị Bình',
+        'Email': 'binh.tran@congty.com',
+        'Mật khẩu': '',
+        'Phòng ban': deptList[1]?.name || sampleDept,
+        'Nhà máy / Chi nhánh': factoryList[1]?.name || sampleFactory,
+        'Vai trò': sampleRole,
+        'Trạng thái': 'Hoạt động',
+      },
+    ];
+
+    const wsTemplate = XLSX.utils.json_to_sheet(sampleRows);
+    wsTemplate['!cols'] = [
+      { wch: 14 },
+      { wch: 24 },
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 18 },
+      { wch: 14 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, wsTemplate, 'Mau_Nhap_Nhan_Su');
+
+    // Sheet 2: Tham chiếu danh mục hiện có để tránh gõ sai chính tả
+    const maxLen = Math.max(deptList.length, factoryList.length, rolesList.length, 1);
+    const refRows = Array.from({ length: maxLen }, (_, i) => ({
+      'Mã phòng ban': deptList[i]?.id || '',
+      'Tên phòng ban': deptList[i]?.name || '',
+      'Nhà máy / Chi nhánh': factoryList[i]?.name || '',
+      'Mã vai trò': rolesList[i]?.id || '',
+      'Tên vai trò': rolesList[i]?.name || '',
+    }));
+    const wsRef = XLSX.utils.json_to_sheet(refRows);
+    wsRef['!cols'] = [{ wch: 16 }, { wch: 26 }, { wch: 26 }, { wch: 16 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, wsRef, 'Danh_Muc_Tham_Chieu');
+
+    XLSX.writeFile(wb, 'Mau_Nhap_Nhan_Vien_ERP.xlsx');
+    message.success(tr('Đã tải file mẫu Excel nhập Nhân sự!', 'Employee Excel template downloaded!', '社員インポート用Excelテンプレートをダウンロードしました'));
+  };
+
+  const handleParseUserFile = async (file: File) => {
+    try {
+      const parsed = await parseFirstSheetRows(file);
+      if (parsed.length === 0) {
+        message.warning(tr('File Excel không có dòng dữ liệu nào!', 'Excel file has no data rows!', 'Excelファイルにデータがありません'));
+        return false;
+      }
+
+      const mapped: ParsedUserRow[] = parsed.map(({ rowNumber, normalized }) => {
+        const id = pickCellValue(normalized, [
+          'ma nv',
+          'ma nhan vien',
+          'employee id',
+          'emp id',
+          'user id',
+          'id',
+        ]);
+        const fullName = pickCellValue(normalized, [
+          'ho va ten',
+          'ho ten',
+          'ten nhan vien',
+          'nhan vien',
+          'full name',
+          'fullname',
+          'name',
+        ]);
+        const email = pickCellValue(normalized, ['email', 'mail', 'e mail']).toLowerCase();
+        const password = pickCellValue(normalized, ['mat khau', 'password', 'pass']);
+        const department = pickCellValue(normalized, [
+          'phong ban',
+          'ma phong ban',
+          'ma phong',
+          'bo phan',
+          'department',
+          'department id',
+          'dept',
+        ]);
+        const factory = pickCellValue(normalized, [
+          'nha may chi nhanh',
+          'nha may',
+          'chi nhanh',
+          'khu vuc',
+          'factory',
+          'branch',
+        ]);
+        const role = pickCellValue(normalized, ['vai tro', 'chuc vu', 'quyen', 'role', 'role id']);
+        const isActive = pickCellValue(normalized, ['trang thai', 'status', 'active', 'isactive']);
+
+        let error: string | undefined;
+        if (!id) error = tr('Thiếu Mã NV', 'Missing Employee ID', '社員ID不足');
+        else if (!fullName) error = tr('Thiếu Họ và tên', 'Missing Full Name', '氏名不足');
+        else if (!department) error = tr('Thiếu Phòng ban', 'Missing Department', '部署不足');
+
+        return { rowNumber, id, fullName, email, password, department, factory, role, isActive, error };
+      });
+
+      setImportFileName(file.name);
+      setImportRows(mapped);
+      setImportUsersResult(null);
+      message.info(
+        tr(
+          `Đã đọc ${mapped.length} nhân sự từ "${file.name}". Kiểm tra trước khi bấm Nhập!`,
+          `Loaded ${mapped.length} employees from "${file.name}". Review before importing!`,
+          `「${file.name}」から${mapped.length}名のデータを読み込みました。`
+        )
+      );
+    } catch {
+      message.error(tr('Không thể đọc file Excel. Vui lòng kiểm tra định dạng .xlsx / .xls / .csv', 'Failed to read Excel file', 'Excelファイルの読み込みに失敗しました'));
+    }
+    return false;
+  };
+
+  const handleConfirmImportUsers = async () => {
+    const validRows = importRows.filter((r) => !r.error);
+    if (validRows.length === 0) {
+      message.warning(tr('Không có dòng hợp lệ nào để nhập!', 'No valid rows to import!', 'インポート可能な有効データがありません'));
+      return;
+    }
+    if (defaultImportPwd.trim().length < 6) {
+      message.warning(tr('Mật khẩu mặc định phải có ít nhất 6 ký tự!', 'Default password must be at least 6 characters!', '初期パスワードは6文字以上にしてください'));
+      return;
+    }
+
+    setImportingUsers(true);
+    try {
+      const res = await axiosClient.post('/users/import', {
+        rows: validRows.map((r) => ({
+          rowNumber: r.rowNumber,
+          id: r.id,
+          fullName: r.fullName,
+          email: r.email,
+          password: r.password,
+          department: r.department,
+          factory: r.factory,
+          role: r.role,
+          isActive: r.isActive,
+        })),
+        defaultPassword: defaultImportPwd.trim(),
+        updateExisting: updateExistingUsers,
+        autoCreateOrg,
+        autoGenerateEmail,
+      });
+      const result: ImportUsersResult = res.data?.data;
+      setImportUsersResult(result);
+      message.success(
+        tr(
+          `Hoàn tất nhập Nhân sự: Tạo mới ${result.created}, Cập nhật ${result.updated}, Bỏ qua ${result.skipped}!`,
+          `Import complete: Created ${result.created}, Updated ${result.updated}, Skipped ${result.skipped}!`,
+          `インポート完了: 新規 ${result.created} / 更新 ${result.updated} / スキップ ${result.skipped}`
+        )
+      );
+      fetchInitialData();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || tr('Nhập Excel thất bại', 'Import failed', 'インポートに失敗しました'));
+    } finally {
+      setImportingUsers(false);
+    }
+  };
+
+  const validImportUserCount = importRows.filter((r) => !r.error).length;
+
   const columns: ColumnsType<User> = [
     {
       title: tr('Mã NV', 'Employee ID', '社員ID'),
@@ -265,9 +482,22 @@ const UserManagement: React.FC = () => {
                 {tr('Xuất Excel', 'Export Excel', 'Excel出力')}
               </Button>
               {canCreate && (
-                  <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingUser(null); form.resetFields(); setSelectedPermissions([]); setIsModalOpen(true); }}>
-                    {tr('Thêm nhân sự', 'Add User', '社員を追加')}
-                  </Button>
+                  <>
+                    <Button
+                      icon={<UploadOutlined />}
+                      onClick={() => {
+                        setImportRows([]);
+                        setImportFileName('');
+                        setImportUsersResult(null);
+                        setIsImportModalOpen(true);
+                      }}
+                    >
+                      {tr('Nhập Excel', 'Import Excel', 'Excel取込')}
+                    </Button>
+                    <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingUser(null); form.resetFields(); setSelectedPermissions([]); setIsModalOpen(true); }}>
+                      {tr('Thêm nhân sự', 'Add User', '社員を追加')}
+                    </Button>
+                  </>
               )}
           </div>
       </div>
@@ -394,6 +624,192 @@ const UserManagement: React.FC = () => {
             }
           ]} />
         </Form>
+      </Modal>
+
+      {/* MODAL NHẬP EXCEL NHÂN SỰ */}
+      <Modal
+        title={
+          <Space>
+            <FileExcelOutlined className="text-emerald-600" />
+            <span>{tr('Nhập danh sách Nhân sự từ file Excel', 'Import Employees from Excel', 'Excelから社員を一括インポート')}</span>
+          </Space>
+        }
+        open={isImportModalOpen}
+        onCancel={() => setIsImportModalOpen(false)}
+        width="min(96vw, 960px)"
+        centered
+        footer={[
+          <Button key="close" onClick={() => setIsImportModalOpen(false)}>
+            {tr('Đóng', 'Close', '閉じる')}
+          </Button>,
+          <Button
+            key="import"
+            type="primary"
+            loading={importingUsers}
+            disabled={validImportUserCount === 0}
+            icon={<UploadOutlined />}
+            onClick={handleConfirmImportUsers}
+          >
+            {tr(`Tiến hành nhập (${validImportUserCount} nhân sự hợp lệ)`, `Import (${validImportUserCount} valid rows)`, `インポート実行 (${validImportUserCount}名)`)}
+          </Button>,
+        ]}
+      >
+        <div className="space-y-4 mt-3">
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-slate-600">
+              {tr(
+                'Bước 1: Tải file mẫu (.xlsx) có sẵn sheet Danh mục Phòng ban / Nhà máy / Vai trò, điền danh sách nhân viên rồi chọn file bên dưới.',
+                'Step 1: Download the .xlsx template (with reference sheet of Departments/Factories/Roles), fill in employees, then upload below.',
+                'ステップ1：テンプレート(.xlsx)をダウンロードして社員情報を入力し、下部にアップロードしてください。'
+              )}
+            </div>
+            <Button size="small" icon={<DownloadOutlined />} onClick={handleDownloadUserTemplate}>
+              {tr('Tải file mẫu Excel (.xlsx)', 'Download Excel Template', 'Excelテンプレートをダウンロード')}
+            </Button>
+          </div>
+
+          <Upload.Dragger
+            accept=".xlsx,.xls,.csv"
+            maxCount={1}
+            showUploadList={false}
+            beforeUpload={handleParseUserFile}
+          >
+            <p className="ant-upload-drag-icon">
+              <InboxOutlined className="text-indigo-500" />
+            </p>
+            <p className="ant-upload-text text-sm font-medium">
+              {importFileName
+                ? tr(`Đã chọn file: ${importFileName} (bấm để chọn file khác)`, `Selected: ${importFileName}`, `選択済み: ${importFileName}`)
+                : tr('Kéo thả file Excel (.xlsx, .xls, .csv) vào đây hoặc bấm để chọn file', 'Drag & drop Excel file here or click to browse', 'Excelファイルをドラッグ＆ドロップまたはクリックして選択')}
+            </p>
+            <p className="ant-upload-hint text-xs">
+              {tr(
+                'Các cột hỗ trợ: Mã NV | Họ và tên | Email | Mật khẩu | Phòng ban | Nhà máy / Chi nhánh | Vai trò | Trạng thái',
+                'Supported columns: Employee ID | Full Name | Email | Password | Department | Factory | Role | Status',
+                '対応列：社員ID | 氏名 | メール | パスワード | 部署 | 工場 | 役割 | ステータス'
+              )}
+            </p>
+          </Upload.Dragger>
+
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold text-slate-700">
+                {tr('Mật khẩu mặc định (khi cột Mật khẩu bỏ trống):', 'Default password (if blank in Excel):', '初期パスワード（空欄時）:')}
+              </span>
+              <Input
+                size="small"
+                value={defaultImportPwd}
+                onChange={(e) => setDefaultImportPwd(e.target.value)}
+                style={{ width: 160 }}
+                placeholder="123456"
+              />
+              <span className="text-[11px] text-slate-400">
+                {tr('(Nhân viên mới sẽ được yêu cầu đổi mật khẩu khi đăng nhập lần đầu)', '(New users will be prompted to change password on first login)', '（初回ログイン時にパスワード変更を求めます）')}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+              <Checkbox checked={autoCreateOrg} onChange={(e) => setAutoCreateOrg(e.target.checked)}>
+                {tr('Tự động tạo Phòng ban / Nhà máy mới nếu chưa có', 'Auto-create missing Departments / Factories', '未登録の部署・工場を自動作成')}
+              </Checkbox>
+              <Checkbox checked={autoGenerateEmail} onChange={(e) => setAutoGenerateEmail(e.target.checked)}>
+                {tr('Tự sinh Email (<manv>@erp.local) nếu để trống', 'Auto-generate email (<id>@erp.local) if blank', 'メール空欄時は自動生成')}
+              </Checkbox>
+              <Checkbox checked={updateExistingUsers} onChange={(e) => setUpdateExistingUsers(e.target.checked)}>
+                {tr('Cập nhật thông tin nếu Mã NV đã tồn tại', 'Update existing Employee IDs', '既存社員IDを上書き更新')}
+              </Checkbox>
+            </div>
+          </div>
+
+          {importUsersResult && (
+            <Alert
+              type={importUsersResult.errors.length > 0 ? 'warning' : 'success'}
+              showIcon
+              message={tr(
+                `Kết quả nhập (${importUsersResult.total} dòng): Tạo mới ${importUsersResult.created} • Cập nhật ${importUsersResult.updated} • Bỏ qua ${importUsersResult.skipped}${importUsersResult.departmentsCreated > 0 ? ` • Tạo mới ${importUsersResult.departmentsCreated} phòng ban` : ''}${importUsersResult.factoriesCreated > 0 ? ` • Tạo mới ${importUsersResult.factoriesCreated} nhà máy` : ''} • Lỗi ${importUsersResult.errors.length}`,
+                `Result (${importUsersResult.total} rows): Created ${importUsersResult.created} • Updated ${importUsersResult.updated} • Skipped ${importUsersResult.skipped} • Errors ${importUsersResult.errors.length}`,
+                `結果 (${importUsersResult.total}件): 新規 ${importUsersResult.created} ・ 更新 ${importUsersResult.updated} ・ スキップ ${importUsersResult.skipped} ・ エラー ${importUsersResult.errors.length}`
+              )}
+              description={
+                importUsersResult.errors.length > 0 ? (
+                  <ul className="m-0 pl-4 text-xs max-h-36 overflow-y-auto">
+                    {importUsersResult.errors.map((err, i) => (
+                      <li key={i}>
+                        {tr(`Dòng ${err.row} (${err.id}): ${err.reason}`, `Row ${err.row} (${err.id}): ${err.reason}`, `行 ${err.row} (${err.id}): ${err.reason}`)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : undefined
+              }
+            />
+          )}
+
+          {importRows.length > 0 && (
+            <>
+              <Divider className="my-2" />
+              <div className="text-xs font-semibold text-slate-600">
+                {tr(
+                  `Xem trước dữ liệu (${validImportUserCount}/${importRows.length} dòng hợp lệ):`,
+                  `Preview (${validImportUserCount}/${importRows.length} valid rows):`,
+                  `プレビュー (${validImportUserCount}/${importRows.length}件 有効):`
+                )}
+              </div>
+              <Table
+                size="small"
+                rowKey="rowNumber"
+                dataSource={importRows}
+                pagination={{ pageSize: 6 }}
+                scroll={{ x: 'max-content' }}
+                columns={[
+                  { title: tr('Dòng', 'Row', '行'), dataIndex: 'rowNumber', width: 60, align: 'center' },
+                  {
+                    title: tr('Mã NV', 'ID', 'ID'),
+                    dataIndex: 'id',
+                    width: 100,
+                    render: (v) => (v ? <span className="font-mono font-semibold text-blue-600">{v}</span> : <span className="text-red-500">---</span>),
+                  },
+                  { title: tr('Họ và tên', 'Full Name', '氏名'), dataIndex: 'fullName', width: 165 },
+                  {
+                    title: 'Email',
+                    dataIndex: 'email',
+                    width: 185,
+                    render: (v, r) =>
+                      v ? (
+                        <span className="text-xs">{v}</span>
+                      ) : autoGenerateEmail && r.id ? (
+                        <span className="text-xs text-slate-400 italic">
+                          {r.id.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@erp.local
+                        </span>
+                      ) : (
+                        <span className="text-xs text-red-500">{tr('Thiếu email', 'Missing', '未入力')}</span>
+                      ),
+                  },
+                  { title: tr('Phòng ban', 'Dept', '部署'), dataIndex: 'department', width: 150 },
+                  { title: tr('Nhà máy', 'Factory', '工場'), dataIndex: 'factory', width: 140 },
+                  {
+                    title: tr('Vai trò', 'Role', '役割'),
+                    dataIndex: 'role',
+                    width: 115,
+                    render: (v) => v || <span className="text-xs text-slate-400">{tr('Nhân viên', 'User', '社員')}</span>,
+                  },
+                  {
+                    title: tr('Kiểm tra', 'Check', '検証'),
+                    width: 135,
+                    render: (_: any, r: ParsedUserRow) =>
+                      r.error ? (
+                        <Tag color="error" icon={<CloseCircleOutlined />} className="m-0">
+                          {r.error}
+                        </Tag>
+                      ) : (
+                        <Tag color="success" icon={<CheckCircleOutlined />} className="m-0">
+                          {tr('Hợp lệ', 'Valid', '有効')}
+                        </Tag>
+                      ),
+                  },
+                ]}
+              />
+            </>
+          )}
+        </div>
       </Modal>
     </div>
   );

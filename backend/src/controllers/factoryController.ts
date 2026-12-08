@@ -12,7 +12,8 @@ export const getAllFactories = async (req: Request, res: Response, next: NextFun
           select: { 
             warehouses: true, 
             departments: true,
-            users: true // [NEW] Đếm xem có bao nhiêu nhân sự ở nhà máy này
+            users: true,
+            assets: true
           } 
         }
       }
@@ -48,13 +49,16 @@ export const getFactoryById = async (req: Request, res: Response, next: NextFunc
 // 3. Tạo mới
 export const createFactory = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { name, address } = req.body;
+    const name = String(req.body?.name || '').trim();
+    const address = req.body?.address ? String(req.body.address).trim() : null;
+    if (!name) return next(new AppError('Vui lòng nhập tên nhà máy / chi nhánh', 400));
+
     const factory = await prisma.factory.create({
       data: { name, address }
     });
     res.status(201).json({ status: 'success', data: factory });
   } catch (error: any) {
-    if (error.code === 'P2002') return next(new AppError('Tên nhà máy đã tồn tại', 400));
+    if (error.code === 'P2002') return next(new AppError('Tên nhà máy / chi nhánh đã tồn tại', 400));
     next(error);
   }
 };
@@ -63,14 +67,18 @@ export const createFactory = async (req: Request, res: Response, next: NextFunct
 export const updateFactory = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const { name, address } = req.body;
+    const name = String(req.body?.name || '').trim();
+    const address = req.body?.address !== undefined ? (String(req.body.address || '').trim() || null) : undefined;
+    if (!name) return next(new AppError('Vui lòng nhập tên nhà máy / chi nhánh', 400));
+
     const factory = await prisma.factory.update({
       where: { id },
-      data: { name, address }
+      data: { name, ...(address !== undefined ? { address } : {}) }
     });
     res.status(200).json({ status: 'success', data: factory });
   } catch (error: any) {
-    if (error.code === 'P2025') return next(new AppError('Nhà máy không tồn tại', 404));
+    if (error.code === 'P2002') return next(new AppError('Tên nhà máy / chi nhánh đã tồn tại', 400));
+    if (error.code === 'P2025') return next(new AppError('Nhà máy / chi nhánh không tồn tại', 404));
     next(error);
   }
 };
@@ -82,23 +90,40 @@ export const deleteFactory = async (req: Request, res: Response, next: NextFunct
     const factory = await prisma.factory.findUnique({
       where: { id },
       include: {
-        _count: { select: { warehouses: true, departments: true, users: true } } // [NEW] Check thêm user
+        _count: {
+          select: {
+            warehouses: true,
+            departments: true,
+            users: true,
+            assets: true,
+            transactions: true
+          }
+        }
       }
     });
 
-    if (!factory) return next(new AppError('Nhà máy không tồn tại', 404));
+    if (!factory) return next(new AppError('Nhà máy / chi nhánh không tồn tại', 404));
 
-    // [NEW] Chặn xóa nếu còn nhân viên
-    if (factory._count.warehouses > 0 || factory._count.departments > 0 || factory._count.users > 0) {
+    const { warehouses, departments, users, assets, transactions } = factory._count;
+    if (warehouses > 0 || departments > 0 || users > 0 || assets > 0 || transactions > 0) {
+      const parts: string[] = [];
+      if (departments > 0) parts.push(`${departments} phòng ban`);
+      if (users > 0) parts.push(`${users} nhân sự`);
+      if (assets > 0) parts.push(`${assets} tài sản IT`);
+      if (warehouses > 0) parts.push(`${warehouses} kho`);
+      if (transactions > 0) parts.push(`${transactions} phiếu kho`);
       return next(new AppError(
-        `Không thể xóa! Đang chứa ${factory._count.warehouses} kho, ${factory._count.departments} phòng ban và ${factory._count.users} nhân sự.`, 
+        `Không thể xóa! Đang có ${parts.join(', ')} thuộc nhà máy / chi nhánh này.`,
         400
       ));
     }
 
     await prisma.factory.delete({ where: { id } });
-    res.status(200).json({ status: 'success', message: 'Đã xóa nhà máy' });
-  } catch (error) {
+    res.status(200).json({ status: 'success', message: 'Đã xóa nhà máy / chi nhánh thành công' });
+  } catch (error: any) {
+    if (error.code === 'P2003') {
+      return next(new AppError('Không thể xóa nhà máy / chi nhánh vì đang có dữ liệu liên kết.', 400));
+    }
     next(error);
   }
 };

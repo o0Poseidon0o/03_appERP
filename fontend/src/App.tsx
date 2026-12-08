@@ -177,8 +177,8 @@ const AppContent = () => {
               <Route path="admin/users" element={<UserManagement />} />
             </Route>
 
-            {/* B. PHÒNG BAN: Cần quyền DEPT_VIEW */}
-            <Route element={<RoleRoute requiredPermission="DEPT_VIEW" />}>
+            {/* B. PHÒNG BAN & NHÀ MÁY: Cần quyền DEPT_VIEW hoặc FACTORY_VIEW */}
+            <Route element={<RoleRoute requiredPermission={["DEPT_VIEW", "FACTORY_VIEW"]} />}>
               <Route
                 path="admin/departments"
                 element={<DepartmentManagement />}

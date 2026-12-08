@@ -63,7 +63,7 @@ export const vi = {
   'nav.itamPeripherals': 'Thiết bị ngoại vi',
   'nav.camera': 'Giám sát Camera (NVR)',
   'nav.system': 'Hệ thống',
-  'nav.departments': 'Phòng ban',
+  'nav.departments': 'Phòng ban & Nhà máy',
   'nav.roles': 'Phân quyền',
   'nav.menus': 'Cấu hình Menu',
   'nav.workflows': 'Cấu hình Quy trình',

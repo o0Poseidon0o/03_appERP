@@ -71,17 +71,17 @@ export async function runAutoSeedIfNeeded(): Promise<void> {
     }
 
     const adminRoleExists = await prisma.role.findUnique({ where: { id: "ROLE-ADMIN" } });
-    for (const camPerm of CORE_PERMISSIONS.filter((p) => p.module === "CAMERA")) {
+    for (const corePerm of CORE_PERMISSIONS.filter((p) => p.module === "CAMERA" || p.module === "FACTORY")) {
       await prisma.permission.upsert({
-        where: { id: camPerm.id },
+        where: { id: corePerm.id },
         update: {},
-        create: camPerm,
+        create: corePerm,
       });
       if (adminRoleExists) {
         await prisma.rolePermission.upsert({
-          where: { roleId_permissionId: { roleId: "ROLE-ADMIN", permissionId: camPerm.id } },
+          where: { roleId_permissionId: { roleId: "ROLE-ADMIN", permissionId: corePerm.id } },
           update: {},
-          create: { roleId: "ROLE-ADMIN", permissionId: camPerm.id },
+          create: { roleId: "ROLE-ADMIN", permissionId: corePerm.id },
         });
       }
     }

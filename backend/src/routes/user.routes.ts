@@ -23,6 +23,12 @@ router.get('/permissions/all', hasPermission('USER_VIEW'), userController.getAll
 router.get('/', hasPermission('USER_VIEW'), userController.getUsers);
 
 /**
+ * 2b. NHẬP DANH SÁCH NHÂN SỰ HÀNG LOẠT TỪ EXCEL
+ * Quyền yêu cầu: USER_CREATE
+ */
+router.post('/import', hasPermission('USER_CREATE'), userController.importUsers);
+
+/**
  * 3. TẠO NHÂN SỰ MỚI
  * Quyền yêu cầu: USER_CREATE
  */

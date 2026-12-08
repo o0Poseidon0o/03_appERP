@@ -324,12 +324,12 @@ const MainLayout: React.FC = () => {
         items.push({ key: '/camera', icon: <VideoCameraOutlined />, label: t('nav.camera') });
     }
 
-    const canSeeSystem = hasPermission('DEPT_VIEW') || hasPermission('ROLE_VIEW') || hasPermission('MENU_VIEW') || hasPermission('WORKFLOW_VIEW') || user?.roleId === 'ROLE-ADMIN';
+    const canSeeSystem = hasPermission('DEPT_VIEW') || hasPermission('FACTORY_VIEW') || hasPermission('ROLE_VIEW') || hasPermission('MENU_VIEW') || hasPermission('WORKFLOW_VIEW') || user?.roleId === 'ROLE-ADMIN';
     if (canSeeSystem) {
       items.push({ 
           key: 'grp-system', label: t('nav.system'), icon: <ApartmentOutlined />,
           children: [
-              ...(hasPermission('DEPT_VIEW') ? [{ key: '/admin/departments', label: t('nav.departments') }] : []),
+              ...((hasPermission('DEPT_VIEW') || hasPermission('FACTORY_VIEW')) ? [{ key: '/admin/departments', label: t('nav.departments') }] : []),
               ...(hasPermission('ROLE_VIEW') ? [{ key: '/admin/roles', icon: <SafetyCertificateOutlined />, label: t('nav.roles') }] : []),
               ...(user?.roleId === 'ROLE-ADMIN' ? [{ key: '/admin/menus', icon: <UnorderedListOutlined />, label: t('nav.menus') }] : []),
               ...((user?.roleId === 'ROLE-ADMIN' || hasPermission('WORKFLOW_VIEW')) ? [{ key: '/admin/workflows', icon: <NodeIndexOutlined />, label: t('nav.workflows') }] : []),

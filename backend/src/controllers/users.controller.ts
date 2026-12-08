@@ -257,3 +257,329 @@ export const updateMyProfile = async (req: Request, res: Response, next: NextFun
     next(new AppError("Lỗi hệ thống khi cập nhật profile", 500));
   }
 };
+
+const makeDeptCodeFromName = (name: string, existingLowerIds: Set<string>): string => {
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "D")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24) || "DEPT";
+
+  let candidate = base;
+  let seq = 2;
+  while (existingLowerIds.has(candidate.toLowerCase())) {
+    candidate = `${base}-${seq}`;
+    seq++;
+  }
+  return candidate;
+};
+
+const parseExcelActive = (val: unknown): boolean => {
+  if (val === undefined || val === null || val === "") return true;
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val !== 0;
+  const s = String(val).trim().toLowerCase();
+  if (
+    ["0", "false", "no", "n", "khong", "không", "khoa", "khóa", "tam khoa", "tạm khóa", "locked", "inactive", "off"].includes(s)
+  ) {
+    return false;
+  }
+  return true;
+};
+
+/**
+ * @desc    Nhập danh sách nhân viên hàng loạt từ Excel
+ * @route   POST /api/users/import
+ */
+export const importUsers = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    const updateExisting = Boolean(req.body?.updateExisting);
+    const autoCreateOrg = req.body?.autoCreateOrg !== false;
+    const autoGenerateEmail = req.body?.autoGenerateEmail !== false;
+    const rawDefaultPwd = String(req.body?.defaultPassword || "123456").trim();
+    const defaultPassword = rawDefaultPwd.length >= 6 ? rawDefaultPwd : "123456";
+
+    if (rows.length === 0) {
+      return next(new AppError("Danh sách nhân viên nhập trống. Vui lòng kiểm tra file Excel.", 400));
+    }
+    if (rows.length > 2000) {
+      return next(new AppError("Mỗi lần nhập tối đa 2.000 nhân sự. Vui lòng chia nhỏ file Excel.", 400));
+    }
+
+    const callerIsAdmin = req.user?.roleId === "ROLE-ADMIN";
+    const callerId = req.user?.id || "";
+
+    const [existingUsers, existingDepts, existingFactories, existingRoles] = await Promise.all([
+      prisma.user.findMany({ select: { id: true, email: true, roleId: true } }),
+      prisma.department.findMany({ select: { id: true, name: true, factoryId: true } }),
+      prisma.factory.findMany({ select: { id: true, name: true } }),
+      prisma.role.findMany({ select: { id: true, name: true } }),
+    ]);
+
+    const userById = new Map<string, { id: string; email: string; roleId: string }>();
+    const emailOwnerMap = new Map<string, string>();
+    for (const u of existingUsers) {
+      userById.set(u.id, u);
+      emailOwnerMap.set(u.email.trim().toLowerCase(), u.id);
+    }
+
+    const deptByLowerId = new Map<string, { id: string; name: string; factoryId: string | null }>();
+    const deptByLowerName = new Map<string, { id: string; name: string; factoryId: string | null }>();
+    const existingDeptLowerIds = new Set<string>();
+    for (const d of existingDepts) {
+      deptByLowerId.set(d.id.trim().toLowerCase(), d);
+      deptByLowerName.set(d.name.trim().toLowerCase(), d);
+      existingDeptLowerIds.add(d.id.trim().toLowerCase());
+    }
+
+    const factoryById = new Map<string, string>();
+    const factoryByLowerName = new Map<string, string>();
+    for (const f of existingFactories) {
+      factoryById.set(f.id, f.id);
+      factoryByLowerName.set(f.name.trim().toLowerCase(), f.id);
+    }
+
+    const roleByLowerId = new Map<string, string>();
+    const roleByLowerName = new Map<string, string>();
+    for (const r of existingRoles) {
+      roleByLowerId.set(r.id.trim().toLowerCase(), r.id);
+      roleByLowerName.set(r.name.trim().toLowerCase(), r.id);
+    }
+    const fallbackRoleId =
+      roleByLowerId.get("role-user") ||
+      existingRoles.find((r) => r.id !== "ROLE-ADMIN")?.id ||
+      existingRoles[0]?.id;
+
+    if (!fallbackRoleId) {
+      return next(new AppError("Hệ thống chưa có Vai trò (Role) nào để gán cho nhân viên.", 400));
+    }
+
+    // Hash mật khẩu mặc định 1 lần duy nhất để nhập hàng trăm nhân viên siêu nhanh
+    const defaultHashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    let departmentsCreated = 0;
+    let factoriesCreated = 0;
+    const errors: Array<{ row: number; id: string; reason: string }> = [];
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    for (let i = 0; i < rows.length; i++) {
+      const raw = rows[i] || {};
+      const rowNum = Number(raw.rowNumber) || i + 2;
+      const id = String(raw.id || "").trim();
+      const fullName = String(raw.fullName || "").trim();
+      let email = String(raw.email || "").trim().toLowerCase();
+      const rowPwd = String(raw.password || "").trim();
+      const rawDept = String(raw.department || raw.departmentId || "").trim();
+      const rawFactory = String(raw.factory || raw.factoryId || "").trim();
+      const rawRole = String(raw.role || raw.roleId || "").trim();
+      const isActive = parseExcelActive(raw.isActive);
+
+      if (!id || !fullName) {
+        errors.push({ row: rowNum, id: id || "(trống)", reason: "Thiếu Mã NV hoặc Họ và tên" });
+        continue;
+      }
+
+      if (!email) {
+        if (autoGenerateEmail) {
+          const cleanSlug = id.toLowerCase().replace(/[^a-z0-9._-]/g, "");
+          email = `${cleanSlug || `user${rowNum}`}@erp.local`;
+        } else {
+          errors.push({ row: rowNum, id, reason: "Thiếu địa chỉ Email" });
+          continue;
+        }
+      }
+      if (!emailRegex.test(email)) {
+        errors.push({ row: rowNum, id, reason: `Email không hợp lệ: "${email}"` });
+        continue;
+      }
+
+      const existing = userById.get(id);
+      if (existing && !updateExisting) {
+        skipped++;
+        continue;
+      }
+
+      const emailOwner = emailOwnerMap.get(email);
+      if (emailOwner && emailOwner !== id) {
+        errors.push({
+          row: rowNum,
+          id,
+          reason: `Email "${email}" đã thuộc về nhân viên "${emailOwner}"`,
+        });
+        continue;
+      }
+
+      // 1. Giải quyết Nhà máy / Chi nhánh
+      let resolvedFactoryId: string | null = null;
+      if (rawFactory) {
+        if (factoryById.has(rawFactory)) {
+          resolvedFactoryId = rawFactory;
+        } else if (factoryByLowerName.has(rawFactory.toLowerCase())) {
+          resolvedFactoryId = factoryByLowerName.get(rawFactory.toLowerCase())!;
+        } else if (autoCreateOrg) {
+          try {
+            const newFact = await prisma.factory.create({ data: { name: rawFactory } });
+            factoryById.set(newFact.id, newFact.id);
+            factoryByLowerName.set(rawFactory.toLowerCase(), newFact.id);
+            resolvedFactoryId = newFact.id;
+            factoriesCreated++;
+          } catch (e: any) {
+            errors.push({
+              row: rowNum,
+              id,
+              reason: `Không thể tạo tự động Nhà máy "${rawFactory}": ${e?.message || "Lỗi DB"}`,
+            });
+            continue;
+          }
+        } else {
+          errors.push({ row: rowNum, id, reason: `Không tìm thấy Nhà máy / Chi nhánh "${rawFactory}"` });
+          continue;
+        }
+      }
+
+      // 2. Giải quyết Phòng ban (bắt buộc)
+      if (!rawDept) {
+        errors.push({ row: rowNum, id, reason: "Thiếu thông tin Phòng ban" });
+        continue;
+      }
+      let resolvedDept =
+        deptByLowerId.get(rawDept.toLowerCase()) || deptByLowerName.get(rawDept.toLowerCase());
+
+      if (!resolvedDept) {
+        if (autoCreateOrg) {
+          try {
+            const newDeptId = makeDeptCodeFromName(rawDept, existingDeptLowerIds);
+            const createdDept = await prisma.department.create({
+              data: {
+                id: newDeptId,
+                name: rawDept,
+                name_content: rawDept,
+                factoryId: resolvedFactoryId,
+              },
+              select: { id: true, name: true, factoryId: true },
+            });
+            deptByLowerId.set(createdDept.id.toLowerCase(), createdDept);
+            deptByLowerName.set(createdDept.name.toLowerCase(), createdDept);
+            existingDeptLowerIds.add(createdDept.id.toLowerCase());
+            resolvedDept = createdDept;
+            departmentsCreated++;
+          } catch (e: any) {
+            errors.push({
+              row: rowNum,
+              id,
+              reason: `Không thể tạo tự động Phòng ban "${rawDept}": ${e?.message || "Lỗi DB"}`,
+            });
+            continue;
+          }
+        } else {
+          errors.push({ row: rowNum, id, reason: `Không tìm thấy Phòng ban "${rawDept}"` });
+          continue;
+        }
+      }
+
+      // Nếu dòng Excel không ghi Nhà máy nhưng Phòng ban đã gắn Nhà máy -> kế thừa tự động
+      if (!resolvedFactoryId && resolvedDept.factoryId) {
+        resolvedFactoryId = resolvedDept.factoryId;
+      }
+
+      // 3. Giải quyết Vai trò (Role)
+      let resolvedRoleId = fallbackRoleId;
+      if (rawRole) {
+        const matchedRole =
+          roleByLowerId.get(rawRole.toLowerCase()) || roleByLowerName.get(rawRole.toLowerCase());
+        if (!matchedRole) {
+          errors.push({ row: rowNum, id, reason: `Không tìm thấy Vai trò "${rawRole}"` });
+          continue;
+        }
+        resolvedRoleId = matchedRole;
+      }
+      if (resolvedRoleId === "ROLE-ADMIN" && !callerIsAdmin) {
+        errors.push({
+          row: rowNum,
+          id,
+          reason: "Chỉ Super Administrator mới được gán vai trò ROLE-ADMIN",
+        });
+        continue;
+      }
+
+      try {
+        if (existing) {
+          const isProtectedSelfOrRoot = id === "ADMIN-01" || id === callerId;
+          const updatePayload: any = {
+            fullName,
+            email,
+            departmentId: resolvedDept.id,
+            factoryId: resolvedFactoryId,
+          };
+          if (!isProtectedSelfOrRoot) {
+            updatePayload.roleId = resolvedRoleId;
+            updatePayload.isActive = isActive;
+          }
+          if (rowPwd && rowPwd.length >= 6) {
+            updatePayload.password = await bcrypt.hash(rowPwd, 10);
+            updatePayload.mustChangePassword = true;
+          }
+
+          await prisma.user.update({ where: { id }, data: updatePayload });
+
+          if (existing.email.toLowerCase() !== email) {
+            emailOwnerMap.delete(existing.email.toLowerCase());
+          }
+          emailOwnerMap.set(email, id);
+          userById.set(id, { id, email, roleId: updatePayload.roleId || existing.roleId });
+          updated++;
+        } else {
+          const passwordHash =
+            rowPwd && rowPwd.length >= 6 ? await bcrypt.hash(rowPwd, 10) : defaultHashedPassword;
+
+          await prisma.user.create({
+            data: {
+              id,
+              email,
+              fullName,
+              password: passwordHash,
+              departmentId: resolvedDept.id,
+              factoryId: resolvedFactoryId,
+              roleId: resolvedRoleId,
+              isActive,
+              mustChangePassword: true,
+            },
+          });
+
+          userById.set(id, { id, email, roleId: resolvedRoleId });
+          emailOwnerMap.set(email, id);
+          created++;
+        }
+      } catch (e: any) {
+        errors.push({
+          row: rowNum,
+          id,
+          reason: e?.message || "Lỗi lưu dữ liệu vào cơ sở dữ liệu",
+        });
+      }
+    }
+
+    res.status(200).json({
+      status: "success",
+      data: {
+        total: rows.length,
+        created,
+        updated,
+        skipped,
+        departmentsCreated,
+        factoriesCreated,
+        errors,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};

@@ -65,7 +65,7 @@ export const en: TranslationDict = {
   'nav.itamPeripherals': 'Peripherals',
   'nav.camera': 'Camera & NVR Monitor',
   'nav.system': 'System Settings',
-  'nav.departments': 'Departments',
+  'nav.departments': 'Departments & Factories',
   'nav.roles': 'Roles & Permissions',
   'nav.menus': 'Menu Configuration',
   'nav.workflows': 'Workflow Setup',
